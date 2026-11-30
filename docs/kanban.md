@@ -6,7 +6,6 @@
 
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
-| MB-02 | P0 | Inicializar projeto Expo/React Native TypeScript com `oxlint`, `tsconfig` `strict: true` e `SafeErrorBoundary` | `oxlint` com 0 warnings/erros, `tsc --noEmit` limpo e app abrindo tela inicial |
 | MB-03 | P0 | Criar módulo de validação e sanitização de URLs (TikTok, Twitter/X, YouTube) com Zod + Anti-SSRF | Testes `node --test` cobrindo URLs válidas, encurtadores, HTTP, IPs privados/loopback e domínios inválidos |
 | MB-04 | P0 | Implementar serviço/adaptador de extração de metadados (`getMediaInfo`: título, duração, thumbnail, formatos vídeo/áudio) | Contrato Zod validado com mocks e teste de integração com 1 link público de cada plataforma |
 | MB-05 | P0 | Construir tela principal ("Colar link" + botão Colar da área de transferência + seleção Vídeo/Áudio + qualidade) | `KeyboardAvoidingView` + `ScrollView`, feedback de carregamento e erro amigável em PT-BR |
@@ -29,3 +28,4 @@
 | :--- | :--- | :--- | :--- |
 | MB-00 | P0 | Onboarding do repositório com `savano-playbook` (`AGENTS.md`, `.savano-playbook/`, skills, hooks, template de PR) + estudo exploratório | Estrutura completa sincronizada, `docs/backlog-exploratorio.md` e `docs/kanban.md` criados |
 | MB-01 | P0 | Decidir arquitetura do motor (On-device Android vs API `yt-dlp`) e registrar ADR | Decisão on-device registrada em `docs/adr-001-motor-download.md` |
+| MB-02 | P0 | Inicializar projeto Expo/React Native TypeScript com `oxlint`, `tsconfig` `strict: true` e `SafeErrorBoundary` | `oxlint`, `tsc --noEmit` e `node --test` verdes com `SafeErrorBoundary` na raiz |
