@@ -85,7 +85,7 @@ const SAMPLE_FORMATS = [
 test("buildQualityOptions remove mhtml e deduplica resoluções de vídeo", () => {
   const options = buildQualityOptions(SAMPLE_FORMATS, "video");
   assert.equal(options.length, 3);
-  assert.equal(options[0].tierLabel, "Ótima (1080p)");
+  assert.equal(options[0].tierLabel, "Máxima (1080p)");
   assert.equal(options[0].formatId, "137");
   assert.equal(options[0].recommended, true);
   assert.equal(options[1].tierLabel, "Boa (720p)");

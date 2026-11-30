@@ -54,19 +54,19 @@ function getCircuitMeta(state: CircuitState): {
   switch (state) {
     case "open":
       return {
-        label: "Aberto (Indisponível)",
+        label: "Instável no momento",
         color: colors.danger,
         icon: "alert-circle-outline",
       };
     case "half-open":
       return {
-        label: "Meio-aberto (Em teste)",
+        label: "Verificando...",
         color: colors.warning,
         icon: "warning-outline",
       };
     default:
       return {
-        label: "Fechado (Saudável)",
+        label: "Saudável",
         color: colors.success,
         icon: "shield-checkmark-outline",
       };
@@ -105,7 +105,7 @@ export function AnalyticsTab({
       <View style={styles.header}>
         <Text style={styles.title}>Analytics & Status</Text>
         <Text style={styles.subtitle}>
-          Saúde dos extratores, circuitos e diagnósticos locais.
+          Acompanhe o funcionamento dos serviços e suas atividades.
         </Text>
       </View>
 
