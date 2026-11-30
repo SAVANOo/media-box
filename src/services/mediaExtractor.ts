@@ -14,6 +14,11 @@ import {
   type YtDlpUpdateResult,
 } from "../domain/mediaTypes.ts";
 import { validateMediaUrl } from "../domain/urlValidator.ts";
+import { appLogger, type AppLogger } from "../observability/logger.ts";
+import {
+  platformCircuitBreaker,
+  type PlatformCircuitBreaker,
+} from "./circuitBreaker.ts";
 
 const SAFE_FORMAT_ID_REGEX = /^[a-zA-Z0-9._+-]{1,64}$/;
 
@@ -194,19 +199,32 @@ async function loadReactNativeBridge(): Promise<{
   return { nativeModule, eventEmitter };
 }
 
+export interface NativeMediaExtractorDeps {
+  circuitBreaker?: PlatformCircuitBreaker;
+  logger?: AppLogger;
+}
+
+const CIRCUIT_OPEN_MESSAGE =
+  "O serviço desta plataforma está temporariamente indisponível após várias falhas. Tente novamente em instantes.";
+
 /**
  * Wrapper seguro sobre o módulo nativo Android `MediaBoxYtDlp`.
  */
 export class NativeMediaExtractor implements MediaExtractorProvider {
   private readonly injectedModule?: NativeMediaBoxYtDlpModule;
   private readonly injectedEmitter?: NativeEventEmitterLike;
+  private readonly circuitBreaker: PlatformCircuitBreaker;
+  private readonly logger: AppLogger;
 
   constructor(
     nativeModule?: NativeMediaBoxYtDlpModule,
-    eventEmitter?: NativeEventEmitterLike
+    eventEmitter?: NativeEventEmitterLike,
+    deps?: NativeMediaExtractorDeps
   ) {
     this.injectedModule = nativeModule;
     this.injectedEmitter = eventEmitter;
+    this.circuitBreaker = deps?.circuitBreaker ?? platformCircuitBreaker;
+    this.logger = deps?.logger ?? appLogger;
   }
 
   private async getBridge(): Promise<{
@@ -229,37 +247,92 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
       throw new MediaExtractorError(urlCheck.error);
     }
 
+    if (!this.circuitBreaker.canExecute(urlCheck.platform)) {
+      this.logger.logError("circuit_breaker_open", {
+        platform: urlCheck.platform,
+        code: "CIRCUIT_OPEN",
+        message: CIRCUIT_OPEN_MESSAGE,
+      });
+      throw new MediaExtractorError(CIRCUIT_OPEN_MESSAGE);
+    }
+
     try {
       const { nativeModule } = await this.getBridge();
       const rawInfo = await nativeModule.getMediaInfo(urlCheck.url);
-      return MediaInfoSchema.parse(rawInfo);
+      const parsed = MediaInfoSchema.parse(rawInfo);
+      this.circuitBreaker.recordSuccess(urlCheck.platform);
+      this.logger.logExperience("media_info_loaded", {
+        platform: urlCheck.platform,
+        action: "getMediaInfo",
+        message: "Metadados da mídia carregados com sucesso.",
+      });
+      return parsed;
     } catch (error) {
-      throw new MediaExtractorError(mapExtractorError(error));
+      this.circuitBreaker.recordFailure(urlCheck.platform);
+      const friendlyMessage = mapExtractorError(error);
+      this.logger.logError("media_info_failed", {
+        platform: urlCheck.platform,
+        code: error instanceof ZodError ? "SCHEMA_ERROR" : "EXTRACTOR_ERROR",
+        error,
+        message: friendlyMessage,
+      });
+      throw new MediaExtractorError(friendlyMessage);
     }
   }
 
   async downloadMedia(params: DownloadMediaParams): Promise<DownloadResult> {
-    const options = buildYtDlpOptions(params.url, params.mode, params.formatId);
+    const urlCheck = validateMediaUrl(params.url);
+    if (!urlCheck.ok) {
+      throw new MediaExtractorError(urlCheck.error);
+    }
 
-    const { nativeModule, eventEmitter } = await this.getBridge();
-    const subscription =
-      params.onProgress && eventEmitter
-        ? eventEmitter.addListener("MediaBoxDownloadProgress", (rawEvent) => {
-            const parsed = DownloadProgressSchema.safeParse(rawEvent);
-            if (parsed.success) {
-              params.onProgress?.(parsed.data as DownloadProgress);
-            }
-          })
-        : undefined;
+    const options = buildYtDlpOptions(urlCheck.url, params.mode, params.formatId);
+
+    if (!this.circuitBreaker.canExecute(urlCheck.platform)) {
+      this.logger.logError("circuit_breaker_open", {
+        platform: urlCheck.platform,
+        code: "CIRCUIT_OPEN",
+        message: CIRCUIT_OPEN_MESSAGE,
+      });
+      throw new MediaExtractorError(CIRCUIT_OPEN_MESSAGE);
+    }
+
+    let subscription: { remove(): void } | undefined;
 
     try {
+      const { nativeModule, eventEmitter } = await this.getBridge();
+      subscription =
+        params.onProgress && eventEmitter
+          ? eventEmitter.addListener("MediaBoxDownloadProgress", (rawEvent) => {
+              const parsed = DownloadProgressSchema.safeParse(rawEvent);
+              if (parsed.success) {
+                params.onProgress?.(parsed.data as DownloadProgress);
+              }
+            })
+          : undefined;
+
       const rawResult = await nativeModule.downloadMedia({
         ...options,
         ...(params.outputDir ? { outputDir: params.outputDir } : {}),
       });
-      return DownloadResultSchema.parse(rawResult);
+      const parsed = DownloadResultSchema.parse(rawResult);
+      this.circuitBreaker.recordSuccess(urlCheck.platform);
+      this.logger.logExperience("download_completed", {
+        platform: urlCheck.platform,
+        action: `downloadMedia:${options.mode}`,
+        message: "Download concluído com sucesso.",
+      });
+      return parsed;
     } catch (error) {
-      throw new MediaExtractorError(mapExtractorError(error));
+      this.circuitBreaker.recordFailure(urlCheck.platform);
+      const friendlyMessage = mapExtractorError(error);
+      this.logger.logError("download_failed", {
+        platform: urlCheck.platform,
+        code: error instanceof ZodError ? "SCHEMA_ERROR" : "DOWNLOAD_ERROR",
+        error,
+        message: friendlyMessage,
+      });
+      throw new MediaExtractorError(friendlyMessage);
     } finally {
       subscription?.remove();
     }
