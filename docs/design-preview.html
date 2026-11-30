@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Media Box — Design & Style Guide Preview</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 28px 20px 60px;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .tab-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tab-btn:hover { border-color: #475569; color: var(--text); }
+    .tab-btn.active {
+      background: #1e293b;
+      color: #fff;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 28px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    /* Phone Mockup */
+    .phone-frame {
+      width: 100%;
+      max-width: 380px;
+      margin: 0 auto;
+      border-radius: 34px;
+      padding: 14px;
+      background: #020617;
+      border: 2px solid #334155;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+    }
+    .phone-screen {
+      border-radius: 24px;
+      padding: 20px 16px 24px;
+      min-height: 680px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    .phone-notch {
+      width: 96px;
+      height: 18px;
+      border-radius: 999px;
+      background: rgba(128, 128, 128, 0.22);
+      margin: 0 auto 4px;
+    }
+    .app-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand-row { display: flex; align-items: center; gap: 10px; }
+    .app-icon-mini {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+    }
+    .app-name { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+    .app-sub { font-size: 11px; opacity: 0.72; }
+    .health-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .m-card {
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border: 1px solid transparent;
+    }
+    .m-label { font-size: 12px; font-weight: 600; opacity: 0.9; }
+    .m-input {
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 12px;
+      border: 1px solid transparent;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      opacity: 0.95;
+    }
+    .m-row { display: flex; gap: 8px; }
+    .m-btn-sec {
+      flex: 1;
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .m-chip {
+      flex: 1;
+      padding: 9px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid transparent;
+    }
+    .m-btn-pri {
+      padding: 12px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .m-preview {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .m-thumb {
+      width: 72px;
+      height: 52px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .m-badge { font-size: 11px; font-weight: 700; }
+    .m-title { font-size: 13px; font-weight: 700; line-height: 1.3; }
+    .m-progress-track {
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .m-progress-fill { height: 100%; width: 68%; border-radius: 999px; }
+    .m-history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 12px;
+    }
+
+    /* Info Panel */
+    .info-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .spec-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .spec-card h2 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .spec-card p { color: var(--muted); font-size: 14px; }
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .swatch {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .swatch-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+    .swatch-name { font-size: 12px; font-weight: 600; }
+    .swatch-hex { font-size: 11px; color: var(--muted); font-family: monospace; }
+
+    .icons-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .icon-tile {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .platform-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .p-badge {
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid var(--border);
+    }
+    .icon-concepts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .concept {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .concept-box {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    }
+    svg { flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Media Box — Style Guide & Variantes Visuais</h1>
+        <p class="subtitle">Escolha a direção visual para consolidar em <code>docs/style-guide.md</code>, <code>src/theme/tokens.ts</code> e na logo oficial (<code>assets/</code>).</p>
+      </div>
+      <div class="tabs" id="tabs"></div>
+    </header>
+
+    <div class="grid">
+      <div class="phone-frame">
+        <div class="phone-screen" id="phoneScreen"></div>
+      </div>
+
+      <div class="info-panel">
+        <div class="spec-card" id="variantDesc"></div>
+        <div class="spec-card">
+          <h2>Paleta & Tokens</h2>
+          <p>Contraste WCAG AA (≥ 4.5:1) para leitura confortável no mobile.</p>
+          <div class="swatches" id="swatches"></div>
+        </div>
+        <div class="spec-card">
+          <h2>Ícones da Interface (<code>@expo/vector-icons</code> / Ionicons)</h2>
+          <p>Padronização de ícones nos botões, seletores de formato e diagnóstico.</p>
+          <div class="icons-grid" id="iconsGrid"></div>
+          <div class="platform-badges">
+            <span class="p-badge" style="background:#042f2e;color:#2dd4bf;border-color:#115e59;">● TikTok</span>
+            <span class="p-badge" style="background:#18181b;color:#f4f4f5;border-color:#3f3f46;">𝕏 Twitter / X</span>
+            <span class="p-badge" style="background:#450a0a;color:#fca5a5;border-color:#991b1b;">▶ YouTube</span>
+          </div>
+        </div>
+        <div class="spec-card">
+          <h2>Conceitos de Ícone do App (Launcher & Savano Store)</h2>
+          <p>Propostas minimalistas para gerar <code>assets/icon.png</code> e <code>assets/media-box.ico</code>.</p>
+          <div class="icon-concepts" id="iconConcepts"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const VARIANTS = [
+      {
+        id: "midnight",
+        name: "A · Midnight Cyan",
+        tag: "Recomendado (padrão Savano)",
+        desc: "Tema escuro técnico em Slate + Sky Cyan (#38BDF8). Visual limpo, foco total no campo de link e botões de alta legibilidade.",
+        bg: "#0F172A",
+        surface: "#1E293B",
+        inputBg: "#0F172A",
+        border: "#334155",
+        text: "#F8FAFC",
+        muted: "#94A3B8",
+        primary: "#38BDF8",
+        primaryText: "#0F172A",
+        chipActiveBg: "#0C4A6E",
+        chipActiveText: "#E0F2FE",
+        secBg: "#334155",
+        secText: "#F8FAFC",
+        successBg: "#052E16",
+        successText: "#86EFAC",
+      },
+      {
+        id: "emerald",
+        name: "B · Obsidian Emerald",
+        tag: "Estúdio Áudio/Vídeo",
+        desc: "Preto carbono profundo (#09090B) com destaque verde esmeralda (#10B981). Transmite velocidade, download direto e zero poluição.",
+        bg: "#09090B",
+        surface: "#18181B",
+        inputBg: "#09090B",
+        border: "#27272A",
+        text: "#FAFAFA",
+        muted: "#A1A1AA",
+        primary: "#10B981",
+        primaryText: "#052E16",
+        chipActiveBg: "#064E3B",
+        chipActiveText: "#D1FAE5",
+        secBg: "#27272A",
+        secText: "#FAFAFA",
+        successBg: "#052E16",
+        successText: "#6EE7B7",
+      },
+      {
+        id: "velvet",
+        name: "C · Velvet Creator",
+        tag: "Mídia Social",
+        desc: "Índigo escuro (#0B0F19) com acento violeta vibrante (#A855F7). Mais expressivo e próximo da estética de plataformas sociais.",
+        bg: "#0B0F19",
+        surface: "#161B2E",
+        inputBg: "#0B0F19",
+        border: "#2E3654",
+        text: "#F8FAFC",
+        muted: "#94A3B8",
+        primary: "#A855F7",
+        primaryText: "#FFFFFF",
+        chipActiveBg: "#3B0764",
+        chipActiveText: "#F3E8FF",
+        secBg: "#252D47",
+        secText: "#F8FAFC",
+        successBg: "#052E16",
+        successText: "#86EFAC",
+      },
+      {
+        id: "daylight",
+        name: "D · Crisp Daylight",
+        tag: "Modo Claro",
+        desc: "Fundo claro (#F8FAFC) com cards brancos e azul cobalto (#2563EB). Ideal se você prefere clareza máxima sob luz do dia.",
+        bg: "#F8FAFC",
+        surface: "#FFFFFF",
+        inputBg: "#F1F5F9",
+        border: "#CBD5E1",
+        text: "#0F172A",
+        muted: "#475569",
+        primary: "#2563EB",
+        primaryText: "#FFFFFF",
+        chipActiveBg: "#DBEAFE",
+        chipActiveText: "#1E40AF",
+        secBg: "#E2E8F0",
+        secText: "#0F172A",
+        successBg: "#DCFCE7",
+        successText: "#166534",
+      }
+    ];
+
+    const ICONS = [
+      { label: "Colar", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>` },
+      { label: "Limpar", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>` },
+      { label: "Buscar", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>` },
+      { label: "Vídeo MP4", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3Z"/></svg>` },
+      { label: "Áudio M4A/MP3", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>` },
+      { label: "Baixar", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>` },
+      { label: "Tentar / Sync", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>` },
+      { label: "Saúde App", svg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>` }
+    ];
+
+    let activeId = "midnight";
+
+    function render() {
+      const v = VARIANTS.find(x => x.id === activeId);
+
+      document.getElementById("tabs").innerHTML = VARIANTS.map(item => `
+        <button class="tab-btn ${item.id === activeId ? "active" : ""}" onclick="selectVariant('${item.id}')">
+          <span class="dot" style="background:${item.primary}"></span>
+          ${item.name}
+        </button>
+      `).join("");
+
+      const screen = document.getElementById("phoneScreen");
+      screen.style.background = v.bg;
+      screen.style.color = v.text;
+      screen.innerHTML = `
+        <div class="phone-notch"></div>
+        <div class="app-top">
+          <div class="brand-row">
+            <div class="app-icon-mini" style="background:${v.primary};color:${v.primaryText};">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </div>
+            <div>
+              <div class="app-name">Media Box</div>
+              <div class="app-sub">TikTok · Twitter/X · YouTube</div>
+            </div>
+          </div>
+          <div class="health-pill" style="background:${v.successBg};color:${v.successText};">
+            ● Motor OK
+          </div>
+        </div>
+
+        <div class="m-card" style="background:${v.surface};border-color:${v.border};">
+          <div class="m-label">Cole o link do vídeo</div>
+          <div class="m-input" style="background:${v.inputBg};border-color:${v.border};color:${v.muted};">
+            <span>https://www.tiktok.com/@savano/video...</span>
+          </div>
+          <div class="m-row">
+            <div class="m-btn-sec" style="background:${v.secBg};color:${v.secText};">${ICONS[0].svg} Colar</div>
+            <div class="m-btn-sec" style="background:${v.secBg};color:${v.secText};">${ICONS[1].svg} Limpar</div>
+          </div>
+          <div class="m-row">
+            <div class="m-chip" style="background:${v.chipActiveBg};color:${v.chipActiveText};border-color:${v.primary};">${ICONS[3].svg} Vídeo (MP4)</div>
+            <div class="m-chip" style="background:${v.inputBg};color:${v.muted};border-color:${v.border};">${ICONS[4].svg} Áudio (M4A)</div>
+          </div>
+          <div class="m-btn-pri" style="background:${v.primary};color:${v.primaryText};">
+            ${ICONS[2].svg} Buscar mídia
+          </div>
+        </div>
+
+        <div class="m-card" style="background:${v.surface};border-color:${v.border};">
+          <div class="m-preview">
+            <div class="m-thumb" style="background:${v.inputBg};color:${v.primary};">▶</div>
+            <div>
+              <div class="m-badge" style="color:${v.primary};">YouTube • 04:12</div>
+              <div class="m-title">Como criar beats em qualidade máxima</div>
+            </div>
+          </div>
+          <div class="m-btn-pri" style="background:${v.primary};color:${v.primaryText};">
+            ${ICONS[5].svg} Baixando... 68%
+          </div>
+          <div class="m-progress-track" style="background:${v.inputBg};">
+            <div class="m-progress-fill" style="background:${v.primary};"></div>
+          </div>
+        </div>
+
+        <div class="m-card" style="background:${v.surface};border-color:${v.border};">
+          <div class="m-label">Histórico recente</div>
+          <div class="m-history-item">
+            <div>
+              <div style="font-weight:600;">Clipe TikTok sem marca</div>
+              <div style="font-size:11px;color:${v.muted};">TikTok · Vídeo · Salvo</div>
+            </div>
+            <span style="color:${v.primary};font-weight:700;">Abrir</span>
+          </div>
+          <div class="m-history-item">
+            <div>
+              <div style="font-weight:600;">Podcast corte MP3</div>
+              <div style="font-size:11px;color:${v.muted};">Twitter/X · Áudio · Falhou</div>
+            </div>
+            <span style="color:${v.primary};font-weight:700;">${ICONS[6].svg}</span>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("variantDesc").innerHTML = `
+        <h2>${v.name} <span style="font-size:12px;color:${v.primary};margin-left:8px;">${v.tag}</span></h2>
+        <p>${v.desc}</p>
+      `;
+
+      const swatchList = [
+        ["Fundo", v.bg],
+        ["Card / Superfície", v.surface],
+        ["Borda", v.border],
+        ["Primária", v.primary],
+        ["Texto Principal", v.text],
+        ["Texto Secundário", v.muted],
+      ];
+      document.getElementById("swatches").innerHTML = swatchList.map(([name, hex]) => `
+        <div class="swatch">
+          <div class="swatch-box" style="background:${hex};"></div>
+          <div>
+            <div class="swatch-name">${name}</div>
+            <div class="swatch-hex">${hex}</div>
+          </div>
+        </div>
+      `).join("");
+
+      document.getElementById("iconsGrid").innerHTML = ICONS.map(ic => `
+        <div class="icon-tile" style="color:${v.primary};">
+          ${ic.svg}
+          <span style="color:var(--text);">${ic.label}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("iconConcepts").innerHTML = `
+        <div class="concept">
+          <div class="concept-box" style="background:${v.bg};border:2px solid ${v.primary};color:${v.primary};">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m12 10 0 6"/><path d="m9.5 13.5 2.5 2.5 2.5-2.5"/></svg>
+          </div>
+          <span>Caixa + Seta</span>
+        </div>
+        <div class="concept">
+          <div class="concept-box" style="background:linear-gradient(135deg, ${v.primary}, #0284c7);color:${v.primaryText};">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="4" width="18" height="16" rx="4"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor"/></svg>
+          </div>
+          <span>Play Minimal</span>
+        </div>
+        <div class="concept">
+          <div class="concept-box" style="background:${v.surface};border:1px solid ${v.border};color:${v.primary};">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg>
+          </div>
+          <span>Download Direto</span>
+        </div>
+      `;
+    }
+
+    window.selectVariant = (id) => {
+      activeId = id;
+      render();
+    };
+    render();
+  </script>
+</body>
+</html>

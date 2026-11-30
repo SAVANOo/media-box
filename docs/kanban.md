@@ -6,6 +6,7 @@
 
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
+| MB-20 | P0 | Definir Style Guide (`docs/style-guide.md`), Design Tokens (`src/theme/tokens.ts`) e ícones (`@expo/vector-icons`) após aprovação de `docs/design-preview.html` (`Rule 3.12`) | Tokens aplicados na `HomeScreen` e `SafeErrorBoundary`, ícones nos botões/seletores e `oxlint`/`tsc` limpos |
 | MB-12 | P0 | Implementar logger estruturado privado diferenciando `error` vs `experience` (`Rule 4.6`, `Rule 4.7`) | `src/observability/logger.ts` integrado ao `SafeErrorBoundary` e `HomeScreen`, com testes de sanitização sem vazar stack trace/PII |
 | MB-13 | P0 | Implementar Circuit Breaker por plataforma (`tiktok`, `twitter`, `youtube`) | `src/services/circuitBreaker.ts` (`closed`/`open`/`half-open`) integrado ao `NativeMediaExtractor` e testado com `node --test` |
 | MB-14 | P0 | Criar script `doctor` somente-leitura (`Rule 5.2`) e healthcheck interno do app | `npm run doctor` validando ambiente sem alterar arquivos + `getHealthStatus()` cobrindo `yt-dlp`, `FFmpeg`, SQLite e permissão |
