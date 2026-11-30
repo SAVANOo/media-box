@@ -9,7 +9,7 @@ const {
   withProjectBuildGradle,
 } = require("expo/config-plugins");
 
-const YTDLP_ANDROID_VERSION = "0.17.2";
+const YTDLP_ANDROID_VERSION = "0.18.1";
 const PACKAGE_NAME = "com.savano.mediabox";
 
 function upsertGradleProperty(properties, key, value) {
@@ -68,8 +68,8 @@ function withYtDlpDependencies(config) {
   return withAppBuildGradle(config, (mod) => {
     let contents = mod.modResults.contents;
 
-    const libDep = `implementation 'com.github.yausername.youtubedl-android:library:${YTDLP_ANDROID_VERSION}'`;
-    const ffmpegDep = `implementation 'com.github.yausername.youtubedl-android:ffmpeg:${YTDLP_ANDROID_VERSION}'`;
+    const libDep = `implementation 'io.github.junkfood02.youtubedl-android:library:${YTDLP_ANDROID_VERSION}'`;
+    const ffmpegDep = `implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:${YTDLP_ANDROID_VERSION}'`;
 
     if (!contents.includes("youtubedl-android:library")) {
       contents = contents.replace(
@@ -97,6 +97,9 @@ function withShareIntentFilter(config) {
     if (!application || !Array.isArray(application.activity)) {
       return mod;
     }
+
+    application.$ = application.$ ?? {};
+    application.$["android:extractNativeLibs"] = "true";
 
     const mainActivity =
       application.activity.find(

@@ -1,5 +1,6 @@
 package com.savano.mediabox
 
+import android.content.Intent
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -187,7 +188,7 @@ class MediaBoxYtDlpModule(
                     .ifEmpty { "media-box" }
                     .take(64)
 
-                val request = YoutubeDLRequest(url, baseDir.absolutePath).apply {
+                val request = YoutubeDLRequest(url).apply {
                     addOption("--no-playlist")
                     addOption("--no-warnings")
                     addOption("-f", format)
@@ -263,6 +264,24 @@ class MediaBoxYtDlpModule(
             } catch (e: Exception) {
                 promise.reject("UPDATE_ERROR", e.message ?: "Erro ao atualizar yt-dlp.")
             }
+        }
+    }
+
+    @ReactMethod
+    fun getSharedText(promise: Promise) {
+        try {
+            val activity = reactApplicationContext.currentActivity
+            val intent = activity?.intent
+            if (intent != null && Intent.ACTION_SEND == intent.action && intent.type == "text/plain") {
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                intent.removeExtra(Intent.EXTRA_TEXT)
+                intent.action = null
+                promise.resolve(sharedText)
+                return
+            }
+            promise.resolve(null)
+        } catch (e: Exception) {
+            promise.resolve(null)
         }
     }
 }
