@@ -6,6 +6,14 @@
 
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
+| MB-12 | P0 | Implementar logger estruturado privado diferenciando `error` vs `experience` (`Rule 4.6`, `Rule 4.7`) | `src/observability/logger.ts` integrado ao `SafeErrorBoundary` e `HomeScreen`, com testes de sanitização sem vazar stack trace/PII |
+| MB-13 | P0 | Implementar Circuit Breaker por plataforma (`tiktok`, `twitter`, `youtube`) | `src/services/circuitBreaker.ts` (`closed`/`open`/`half-open`) integrado ao `NativeMediaExtractor` e testado com `node --test` |
+| MB-14 | P0 | Criar script `doctor` somente-leitura (`Rule 5.2`) e healthcheck interno do app | `npm run doctor` validando ambiente sem alterar arquivos + `getHealthStatus()` cobrindo `yt-dlp`, `FFmpeg`, SQLite e permissão |
+| MB-15 | P1 | Criar suíte E2E isolada (`test:e2e:isolated`) e testes de `mediaStorage` (`Rule 5.2`) | `npm run test:e2e:isolated` cobrindo fluxo completo em banco temporário isolado |
+| MB-16 | P1 | Gerar ícone oficial do Media Box + atalho na Área de Trabalho (`install-desktop-shortcut.ps1` + `launch-media-box.ps1`) | Ícones oficiais em `assets/` e atalho funcional na Área de Trabalho no padrão `savano-store` |
+| MB-17 | P1 | Evoluir UX de download (opção MP3, abrir/compartilhar mídia salva e tamanho estimado) | Usuário escolhe MP4/M4A/MP3 e abre/compartilha o arquivo direto do card de sucesso |
+| MB-18 | P2 | Banner discreto de link detectado no clipboard ao abrir o app | Sugere colar link válido de TikTok/X/YouTube sem sobrescrever input sem clique |
+| MB-19 | P2 | Modal local de "Saúde do App & Diagnóstico" | Exibe status do extrator, circuit breakers e permite exportar/limpar logs sanitizados |
 | MB-11 | P2 | Publicar primeira release v0.1.0 via `gh release` e cadastrar na Savano Store (`Rule 2.2`–`Rule 2.3`) | Configurar `../media-box-keys/keystore.properties` + `release.keystore`, rodar `scripts/build-mobile-release.ps1` e publicar na Savano Store quando decidir abrir o repositório (`Rule 3.11`) |
 
 ## Em Progresso
