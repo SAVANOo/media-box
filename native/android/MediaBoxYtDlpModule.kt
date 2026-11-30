@@ -31,11 +31,22 @@ class MediaBoxYtDlpModule(
         private const val DOWNLOAD_CHANNEL_NAME = "Downloads"
     }
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newFixedThreadPool(2)
+    private val updateExecutor = Executors.newSingleThreadExecutor()
     private val initialized = AtomicBoolean(false)
     private val notificationCounter = AtomicInteger(1001)
 
     override fun getName(): String = "MediaBoxYtDlp"
+
+    @ReactMethod
+    fun addListener(eventName: String) {
+        // Necessário para evitar warnings do NativeEventEmitter no React Native
+    }
+
+    @ReactMethod
+    fun removeListeners(count: Int) {
+        // Necessário para evitar warnings do NativeEventEmitter no React Native
+    }
 
     private fun getNotificationManager(): NotificationManager? {
         return reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -117,6 +128,7 @@ class MediaBoxYtDlpModule(
         }
     }
 
+    @Synchronized
     private fun ensureInitialized() {
         if (initialized.compareAndSet(false, true)) {
             try {
@@ -170,7 +182,14 @@ class MediaBoxYtDlpModule(
         executor.execute {
             try {
                 ensureInitialized()
-                val info = YoutubeDL.getInstance().getInfo(url)
+                val infoRequest = YoutubeDLRequest(url).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--force-ipv4")
+                    addOption("--socket-timeout", "15")
+                    addOption("--retries", "2")
+                }
+                val info = YoutubeDL.getInstance().getInfo(infoRequest)
                 val formatsArray = Arguments.createArray()
 
                 info.formats?.forEach { fmt ->
@@ -291,6 +310,9 @@ class MediaBoxYtDlpModule(
                 val request = YoutubeDLRequest(url).apply {
                     addOption("--no-playlist")
                     addOption("--no-warnings")
+                    addOption("--force-ipv4")
+                    addOption("--socket-timeout", "15")
+                    addOption("--retries", "2")
                     addOption("-f", format)
                     addOption("-o", "${baseDir.absolutePath}/$safeTitle.%(ext)s")
 
@@ -352,7 +374,7 @@ class MediaBoxYtDlpModule(
 
     @ReactMethod
     fun updateYtDlp(promise: Promise) {
-        executor.execute {
+        updateExecutor.execute {
             try {
                 ensureInitialized()
                 val status = YoutubeDL.getInstance().updateYoutubeDL(
