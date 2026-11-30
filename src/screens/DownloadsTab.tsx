@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import {
+  FlatList,
   Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -87,11 +87,8 @@ export function DownloadsTab({
     }
   }, [filter, history]);
 
-  return (
-    <ScrollView
-      contentContainerStyle={styles.scrollContent}
-      keyboardShouldPersistTaps="handled"
-    >
+  const listHeader = (
+    <View style={styles.headerBlock}>
       <View style={styles.headerRow}>
         <View style={styles.flex}>
           <Text style={styles.title}>Seus downloads</Text>
@@ -136,10 +133,31 @@ export function DownloadsTab({
           );
         })}
       </View>
+    </View>
+  );
 
-      {loading ? (
+  if (loading) {
+    return (
+      <View style={styles.scrollContent}>
+        {listHeader}
         <SkeletonCard variant="list" />
-      ) : filteredHistory.length === 0 ? (
+      </View>
+    );
+  }
+
+  return (
+    <FlatList
+      data={filteredHistory}
+      keyExtractor={(record) => `${record.id}-${record.createdAt}`}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+      initialNumToRender={10}
+      maxToRenderPerBatch={10}
+      windowSize={5}
+      removeClippedSubviews
+      ListHeaderComponent={listHeader}
+      ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
+      ListEmptyComponent={
         <View style={styles.emptyCard}>
           <Ionicons
             name="folder-open-outline"
@@ -153,127 +171,123 @@ export function DownloadsTab({
               : "Nenhum item corresponde ao filtro selecionado."}
           </Text>
         </View>
-      ) : (
-        <View style={styles.listContainer}>
-          {filteredHistory.map((record) => {
-            const display = toDownloadDisplayItem(record);
-            const statusColor = getStatusColor(display.status);
-            const canShare =
-              display.status === "completed" && Boolean(display.fileUri);
-            const canRetry =
-              display.status === "failed" || display.status === "pending_retry";
+      }
+      renderItem={({ item: record }) => {
+        const display = toDownloadDisplayItem(record);
+        const statusColor = getStatusColor(display.status);
+        const canShare =
+          display.status === "completed" && Boolean(display.fileUri);
+        const canRetry =
+          display.status === "failed" || display.status === "pending_retry";
 
-            return (
-              <View
-                key={`${record.id}-${record.createdAt}`}
-                style={styles.itemCard}
-              >
-                <View style={styles.itemHeader}>
-                  {display.thumbnailUrl ? (
-                    <Image
-                      source={{ uri: display.thumbnailUrl }}
-                      style={styles.itemThumb}
-                    />
-                  ) : (
-                    <View style={styles.modeBadge}>
-                      <Ionicons
-                        name={
-                          display.mode === "audio"
-                            ? "musical-notes-outline"
-                            : "videocam-outline"
-                        }
-                        size={18}
-                        color={colors.primary}
-                      />
-                    </View>
-                  )}
-                  <View style={styles.flex}>
-                    <Text style={styles.itemTitle} numberOfLines={2}>
-                      {display.title}
-                    </Text>
-                    <Text style={styles.itemMeta}>
-                      {PLATFORM_LABELS[display.platform] ?? display.platform} •{" "}
-                      {display.mode === "audio" ? "Áudio" : "Vídeo"}
-                      {display.qualityLabel ? ` • ${display.qualityLabel}` : ""}
-                    </Text>
-                    {display.status === "completed" ? (
-                      <Text style={styles.pathMeta} numberOfLines={1}>
-                        Download/MediaBox
-                      </Text>
-                    ) : null}
-                  </View>
-                  <View
-                    style={[
-                      styles.statusPill,
-                      { borderColor: statusColor },
-                    ]}
-                  >
-                    <Text style={[styles.statusText, { color: statusColor }]}>
-                      {STATUS_LABELS[display.status]}
-                    </Text>
-                  </View>
+        return (
+          <View style={styles.itemCard}>
+            <View style={styles.itemHeader}>
+              {display.thumbnailUrl ? (
+                <Image
+                  source={{ uri: display.thumbnailUrl }}
+                  style={styles.itemThumb}
+                />
+              ) : (
+                <View style={styles.modeBadge}>
+                  <Ionicons
+                    name={
+                      display.mode === "audio"
+                        ? "musical-notes-outline"
+                        : "videocam-outline"
+                    }
+                    size={18}
+                    color={colors.primary}
+                  />
                 </View>
-
-                {display.status === "failed" && display.errorMessage ? (
-                  <Text style={styles.errorMeta} numberOfLines={2}>
-                    {display.errorMessage}
+              )}
+              <View style={styles.flex}>
+                <Text style={styles.itemTitle} numberOfLines={2}>
+                  {display.title}
+                </Text>
+                <Text style={styles.itemMeta}>
+                  {PLATFORM_LABELS[display.platform] ?? display.platform} •{" "}
+                  {display.mode === "audio" ? "Áudio" : "Vídeo"}
+                  {display.qualityLabel ? ` • ${display.qualityLabel}` : ""}
+                </Text>
+                {display.status === "completed" ? (
+                  <Text style={styles.pathMeta} numberOfLines={1}>
+                    Download/MediaBox
                   </Text>
                 ) : null}
+              </View>
+              <View style={[styles.statusPill, { borderColor: statusColor }]}>
+                <Text style={[styles.statusText, { color: statusColor }]}>
+                  {STATUS_LABELS[display.status]}
+                </Text>
+              </View>
+            </View>
 
-                {canShare || canRetry ? (
-                  <View style={styles.actionsRow}>
-                    {canShare && display.fileUri ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Abrir ou compartilhar ${display.title}`}
-                        onPress={() => onShare(display.fileUri!)}
-                        style={styles.shareBtn}
-                      >
-                        <Ionicons
-                          name="share-social-outline"
-                          size={16}
-                          color={colors.primaryText}
-                        />
-                        <Text style={styles.shareBtnText}>
-                          Abrir / Compartilhar
-                        </Text>
-                      </Pressable>
-                    ) : null}
+            {display.status === "failed" && display.errorMessage ? (
+              <Text style={styles.errorMeta} numberOfLines={2}>
+                {display.errorMessage}
+              </Text>
+            ) : null}
 
-                    {canRetry ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Tentar novamente ${display.title}`}
-                        disabled={downloading}
-                        onPress={() => onRetry(record)}
-                        style={[
-                          styles.retryBtn,
-                          downloading && styles.btnDisabled,
-                        ]}
-                      >
-                        <Ionicons
-                          name="refresh-outline"
-                          size={16}
-                          color={colors.chipActiveText}
-                        />
-                        <Text style={styles.retryBtnText}>Tentar</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
+            {canShare || canRetry ? (
+              <View style={styles.actionsRow}>
+                {canShare && display.fileUri ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Abrir ou compartilhar ${display.title}`}
+                    onPress={() => onShare(display.fileUri!)}
+                    style={styles.shareBtn}
+                  >
+                    <Ionicons
+                      name="share-social-outline"
+                      size={16}
+                      color={colors.primaryText}
+                    />
+                    <Text style={styles.shareBtnText}>
+                      Abrir / Compartilhar
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                {canRetry ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Tentar novamente ${display.title}`}
+                    disabled={downloading}
+                    onPress={() => onRetry(record)}
+                    style={[
+                      styles.retryBtn,
+                      downloading && styles.btnDisabled,
+                    ]}
+                  >
+                    <Ionicons
+                      name="refresh-outline"
+                      size={16}
+                      color={colors.chipActiveText}
+                    />
+                    <Text style={styles.retryBtnText}>Tentar</Text>
+                  </Pressable>
                 ) : null}
               </View>
-            );
-          })}
-        </View>
-      )}
-    </ScrollView>
+            ) : null}
+          </View>
+        );
+      }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   scrollContent: {
     padding: 20,
-    gap: 16,
+    paddingBottom: 32,
+  },
+  headerBlock: {
+    gap: 14,
+    marginBottom: 14,
+  },
+  itemSeparator: {
+    height: 12,
   },
   flex: {
     flex: 1,

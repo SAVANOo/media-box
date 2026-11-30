@@ -200,3 +200,64 @@ test("mapExtractorError oculta caminhos internos e stack traces (Rule 4.6)", () 
   const networkMsg = mapExtractorError(new Error("Socket timeout occurred"));
   assert.match(networkMsg, /Sem conexão com a internet/i);
 });
+
+test("NativeMediaExtractor deduplica chamadas simultâneas e usa cache de metadados", async () => {
+  let calls = 0;
+  const extractor = new NativeMediaExtractor({
+    async getMediaInfo(url) {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return {
+        id: "vid-dedup",
+        url,
+        platform: "youtube",
+        title: "Dedup Video",
+        author: null,
+        durationSeconds: 30,
+        thumbnailUrl: null,
+        formats: [],
+      };
+    },
+    async downloadMedia() {
+      throw new Error("not used");
+    },
+    async updateYtDlp() {
+      throw new Error("not used");
+    },
+  });
+
+  const [a, b] = await Promise.all([
+    extractor.getMediaInfo("https://youtu.be/dQw4w9WgXcQ"),
+    extractor.getMediaInfo("https://youtu.be/dQw4w9WgXcQ"),
+  ]);
+  assert.equal(a.id, "vid-dedup");
+  assert.equal(b.id, "vid-dedup");
+  assert.equal(calls, 1);
+
+  const c = await extractor.getMediaInfo("https://youtu.be/dQw4w9WgXcQ");
+  assert.equal(c.id, "vid-dedup");
+  assert.equal(calls, 1);
+});
+
+test("NativeMediaExtractor.cancelActiveDownload delega ao módulo nativo", async () => {
+  let cancelledCalled = false;
+  const extractor = new NativeMediaExtractor({
+    async getMediaInfo() {
+      throw new Error("not used");
+    },
+    async downloadMedia() {
+      throw new Error("not used");
+    },
+    async updateYtDlp() {
+      throw new Error("not used");
+    },
+    async cancelActiveDownload() {
+      cancelledCalled = true;
+      return true;
+    },
+  });
+
+  const res = await extractor.cancelActiveDownload();
+  assert.equal(res, true);
+  assert.equal(cancelledCalled, true);
+});

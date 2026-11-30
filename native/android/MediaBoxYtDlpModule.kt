@@ -29,6 +29,7 @@ class MediaBoxYtDlpModule(
     companion object {
         private const val DOWNLOAD_CHANNEL_ID = "mediabox_downloads"
         private const val DOWNLOAD_CHANNEL_NAME = "Downloads"
+        private const val ACTIVE_DOWNLOAD_PROCESS_ID = "mediabox_active_download"
     }
 
     private val executor = Executors.newFixedThreadPool(2)
@@ -327,7 +328,7 @@ class MediaBoxYtDlpModule(
                 var lastNotifiedPct = -1
                 var lastNotifiedAtMs = 0L
 
-                YoutubeDL.getInstance().execute(request, null) { progress, etaInSeconds, line ->
+                YoutubeDL.getInstance().execute(request, ACTIVE_DOWNLOAD_PROCESS_ID) { progress, etaInSeconds, line ->
                     emitProgress(progress.toDouble(), etaInSeconds, line)
                     val pct = progress.toInt().coerceIn(0, 100)
                     val now = System.currentTimeMillis()
@@ -399,6 +400,17 @@ class MediaBoxYtDlpModule(
                 Log.e("MediaBoxYtDlp", "Erro em updateYtDlp", e)
                 promise.reject("UPDATE_ERROR", e.message ?: "Erro ao atualizar yt-dlp.")
             }
+        }
+    }
+
+    @ReactMethod
+    fun cancelActiveDownload(promise: Promise) {
+        try {
+            val destroyed = YoutubeDL.getInstance().destroyProcessById(ACTIVE_DOWNLOAD_PROCESS_ID)
+            promise.resolve(destroyed)
+        } catch (e: Exception) {
+            Log.e("MediaBoxYtDlp", "Erro ao cancelar download", e)
+            promise.resolve(false)
         }
     }
 

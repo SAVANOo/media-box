@@ -37,6 +37,7 @@ export interface NativeMediaBoxYtDlpModule {
   getMediaInfo(url: string): Promise<unknown>;
   downloadMedia(options: YtDlpOptions & { outputDir?: string }): Promise<unknown>;
   updateYtDlp(): Promise<unknown>;
+  cancelActiveDownload?: () => Promise<boolean>;
 }
 
 export interface NativeEventEmitterLike {
@@ -246,6 +247,7 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
     string,
     { info: MediaInfo; expiresAt: number }
   >();
+  private readonly inFlightGetInfo = new Map<string, Promise<MediaInfo>>();
 
   constructor(
     nativeModule?: NativeMediaBoxYtDlpModule,
@@ -292,36 +294,48 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
       return cached.info;
     }
 
-    try {
-      const { nativeModule } = await this.getBridge();
-      const rawInfo = await withTimeout(
-        nativeModule.getMediaInfo(urlCheck.url),
-        GET_INFO_TIMEOUT_MS,
-        "A busca demorou mais que o esperado. Tente novamente."
-      );
-      const parsed = MediaInfoSchema.parse(rawInfo);
-      this.infoCache.set(urlCheck.url, {
-        info: parsed,
-        expiresAt: Date.now() + INFO_CACHE_TTL_MS,
-      });
-      this.circuitBreaker.recordSuccess(urlCheck.platform);
-      this.logger.logExperience("media_info_loaded", {
-        platform: urlCheck.platform,
-        action: "getMediaInfo",
-        message: "Metadados da mídia carregados com sucesso.",
-      });
-      return parsed;
-    } catch (error) {
-      this.circuitBreaker.recordFailure(urlCheck.platform);
-      const friendlyMessage = mapExtractorError(error);
-      this.logger.logError("media_info_failed", {
-        platform: urlCheck.platform,
-        code: error instanceof ZodError ? "SCHEMA_ERROR" : "EXTRACTOR_ERROR",
-        error,
-        message: friendlyMessage,
-      });
-      throw new MediaExtractorError(friendlyMessage);
+    const inFlight = this.inFlightGetInfo.get(urlCheck.url);
+    if (inFlight) {
+      return inFlight;
     }
+
+    const requestPromise = (async (): Promise<MediaInfo> => {
+      try {
+        const { nativeModule } = await this.getBridge();
+        const rawInfo = await withTimeout(
+          nativeModule.getMediaInfo(urlCheck.url),
+          GET_INFO_TIMEOUT_MS,
+          "A busca demorou mais que o esperado. Tente novamente."
+        );
+        const parsed = MediaInfoSchema.parse(rawInfo);
+        this.infoCache.set(urlCheck.url, {
+          info: parsed,
+          expiresAt: Date.now() + INFO_CACHE_TTL_MS,
+        });
+        this.circuitBreaker.recordSuccess(urlCheck.platform);
+        this.logger.logExperience("media_info_loaded", {
+          platform: urlCheck.platform,
+          action: "getMediaInfo",
+          message: "Metadados da mídia carregados com sucesso.",
+        });
+        return parsed;
+      } catch (error) {
+        this.circuitBreaker.recordFailure(urlCheck.platform);
+        const friendlyMessage = mapExtractorError(error);
+        this.logger.logError("media_info_failed", {
+          platform: urlCheck.platform,
+          code: error instanceof ZodError ? "SCHEMA_ERROR" : "EXTRACTOR_ERROR",
+          error,
+          message: friendlyMessage,
+        });
+        throw new MediaExtractorError(friendlyMessage);
+      } finally {
+        this.inFlightGetInfo.delete(urlCheck.url);
+      }
+    })();
+
+    this.inFlightGetInfo.set(urlCheck.url, requestPromise);
+    return requestPromise;
   }
 
   async downloadMedia(params: DownloadMediaParams): Promise<DownloadResult> {
@@ -397,6 +411,25 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
       return YtDlpUpdateResultSchema.parse(rawUpdate);
     } catch (error) {
       throw new MediaExtractorError(mapExtractorError(error));
+    }
+  }
+
+  async cancelActiveDownload(): Promise<boolean> {
+    try {
+      const { nativeModule } = await this.getBridge();
+      if (!nativeModule.cancelActiveDownload) {
+        return false;
+      }
+      const cancelled = await nativeModule.cancelActiveDownload();
+      if (cancelled) {
+        this.logger.logExperience("download_cancelled", {
+          action: "cancelActiveDownload",
+          message: "Download cancelado pelo usuário.",
+        });
+      }
+      return cancelled;
+    } catch {
+      return false;
     }
   }
 }
