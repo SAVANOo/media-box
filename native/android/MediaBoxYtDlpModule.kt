@@ -576,4 +576,40 @@ class MediaBoxYtDlpModule(
             }
         }
     }
+
+    @ReactMethod
+    fun openOrShareMedia(uriString: String, mimeType: String?, promise: Promise) {
+        try {
+            val targetUri = Uri.parse(uriString)
+            val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: "video/mp4"
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(targetUri, resolvedMime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val activity = reactApplicationContext.currentActivity
+            val pm = reactApplicationContext.packageManager
+            if (viewIntent.resolveActivity(pm) != null) {
+                val chooser = Intent.createChooser(viewIntent, "Abrir mídia").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                (activity ?: reactApplicationContext).startActivity(chooser)
+                promise.resolve(true)
+                return
+            }
+
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = resolvedMime
+                putExtra(Intent.EXTRA_STREAM, targetUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val chooser = Intent.createChooser(sendIntent, "Compartilhar mídia").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            (activity ?: reactApplicationContext).startActivity(chooser)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            Log.w("MediaBoxYtDlp", "Não foi possível abrir/compartilhar mídia: ${e.message}")
+            promise.resolve(false)
+        }
+    }
 }

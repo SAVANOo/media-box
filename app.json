@@ -2,7 +2,7 @@
   "expo": {
     "name": "Media Box",
     "slug": "media-box",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "scheme": "mediabox",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.savano.mediabox",
-      "versionCode": 103,
+      "versionCode": 104,
       "adaptiveIcon": {
         "backgroundColor": "#09090B",
         "foregroundImage": "./assets/android-icon-foreground.png",

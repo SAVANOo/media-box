@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  Alert,
   FlatList,
   Image,
   Pressable,
@@ -9,6 +8,10 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import {
+  ConfirmDialog,
+  type ConfirmDialogAction,
+} from "../components/ConfirmDialog.tsx";
 import { SkeletonCard } from "../components/SkeletonCard.tsx";
 import {
   toDownloadDisplayItem,
@@ -75,6 +78,7 @@ export function DownloadsTab({
   onShare,
 }: DownloadsTabProps) {
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [deleteTarget, setDeleteTarget] = useState<DownloadRecord | null>(null);
 
   const filteredHistory = useMemo(() => {
     switch (filter) {
@@ -149,8 +153,32 @@ export function DownloadsTab({
     );
   }
 
+  const deleteDialogActions: ConfirmDialogAction[] = deleteTarget
+    ? [
+        ...(deleteTarget.fileUri
+          ? [
+              {
+                label: "Lista e arquivo",
+                variant: "danger" as const,
+                onPress: () => onDeleteItem(deleteTarget, true),
+              },
+            ]
+          : []),
+        {
+          label: "Apenas da lista",
+          variant: "primary",
+          onPress: () => onDeleteItem(deleteTarget, false),
+        },
+        {
+          label: "Cancelar",
+          variant: "default",
+        },
+      ]
+    : [];
+
   return (
-    <FlatList
+    <View style={styles.flex}>
+      <FlatList
       data={filteredHistory}
       keyExtractor={(record) => `${record.id}-${record.createdAt}`}
       contentContainerStyle={styles.scrollContent}
@@ -275,33 +303,7 @@ export function DownloadsTab({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Excluir ${display.title}`}
-                onPress={() => {
-                  const buttons: {
-                    text: string;
-                    style?: "default" | "cancel" | "destructive";
-                    onPress?: () => void;
-                  }[] = [
-                    { text: "Cancelar", style: "cancel" },
-                    {
-                      text: "Apenas da lista",
-                      onPress: () => onDeleteItem(record, false),
-                    },
-                  ];
-                  if (record.fileUri) {
-                    buttons.push({
-                      text: "Lista e arquivo",
-                      style: "destructive",
-                      onPress: () => onDeleteItem(record, true),
-                    });
-                  }
-                  Alert.alert(
-                    "Excluir download",
-                    record.fileUri
-                      ? "Deseja remover apenas do histórico ou apagar também o arquivo salvo no aparelho?"
-                      : "Deseja remover este item do histórico?",
-                    buttons
-                  );
-                }}
+                onPress={() => setDeleteTarget(record)}
                 style={styles.deleteItemBtn}
               >
                 <Ionicons
@@ -315,6 +317,19 @@ export function DownloadsTab({
         );
       }}
     />
+
+      <ConfirmDialog
+        visible={deleteTarget !== null}
+        title="Excluir download"
+        message={
+          deleteTarget?.fileUri
+            ? "Deseja remover apenas do histórico ou apagar também o arquivo salvo no aparelho?"
+            : "Deseja remover este item do histórico?"
+        }
+        actions={deleteDialogActions}
+        onClose={() => setDeleteTarget(null)}
+      />
+    </View>
   );
 }
 

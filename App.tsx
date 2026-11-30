@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Animated,
   Platform,
   Pressable,
@@ -21,6 +20,10 @@ import {
 import { SpaceGrotesk_700Bold } from "@expo-google-fonts/space-grotesk";
 import * as Sharing from "expo-sharing";
 import { AnimatedBrandLogo } from "./src/components/AnimatedBrandLogo.tsx";
+import {
+  ConfirmDialog,
+  type ConfirmDialogAction,
+} from "./src/components/ConfirmDialog.tsx";
 import { SafeErrorBoundary } from "./src/components/SafeErrorBoundary.tsx";
 import {
   AnalyticsTab,
@@ -42,7 +45,7 @@ import {
   type DownloadRecord,
   type HistoryRepository,
 } from "./src/storage/historyDb.ts";
-import { deleteMediaFile } from "./src/storage/mediaStorage.ts";
+import { deleteMediaFile, openSavedMedia } from "./src/storage/mediaStorage.ts";
 import { colors, fonts, radii } from "./src/theme/tokens.ts";
 
 type AppTab = "download" | "downloads" | "analytics";
@@ -100,6 +103,26 @@ export default function App() {
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [logsRevision, setLogsRevision] = useState(0);
+  const [dialogState, setDialogState] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    actions: ConfirmDialogAction[];
+  }>({
+    visible: false,
+    title: "",
+    message: "",
+    actions: [],
+  });
+
+  const showDialog = useCallback((title: string, message: string) => {
+    setDialogState({
+      visible: true,
+      title,
+      message,
+      actions: [{ label: "Entendi", variant: "primary" }],
+    });
+  }, []);
 
   const refreshHistory = useCallback(async (repo?: HistoryRepository | null) => {
     const target = repo ?? historyRepo;
@@ -192,24 +215,31 @@ export default function App() {
     }).start();
   }, [activeTab, tabAnim]);
 
-  const handleShareFile = useCallback(async (fileUri: string) => {
-    try {
-      const available = await Sharing.isAvailableAsync();
-      if (!available) {
-        Alert.alert(
-          "Compartilhamento indisponível",
-          "Não foi possível abrir o menu de compartilhamento neste aparelho."
+  const handleShareFile = useCallback(
+    async (fileUri: string) => {
+      try {
+        const openedNatively = await openSavedMedia(fileUri);
+        if (openedNatively) {
+          return;
+        }
+        const available = await Sharing.isAvailableAsync();
+        if (!available) {
+          showDialog(
+            "Compartilhamento indisponível",
+            "Não foi possível abrir o menu de compartilhamento neste aparelho."
+          );
+          return;
+        }
+        await Sharing.shareAsync(fileUri);
+      } catch {
+        showDialog(
+          "Erro ao abrir arquivo",
+          "O arquivo pode ter sido movido ou removido de Download/MediaBox."
         );
-        return;
       }
-      await Sharing.shareAsync(fileUri);
-    } catch {
-      Alert.alert(
-        "Erro ao abrir arquivo",
-        "O arquivo pode ter sido movido ou removido da galeria."
-      );
-    }
-  }, []);
+    },
+    [showDialog]
+  );
 
   const handleRetryDownload = useCallback((record: DownloadRecord) => {
     setActiveTab("download");
@@ -283,17 +313,17 @@ export default function App() {
         recentEvents: appLogger.getEvents().slice(0, 25),
       };
       await Clipboard.setStringAsync(JSON.stringify(payload, null, 2));
-      Alert.alert(
+      showDialog(
         "Diagnóstico copiado",
         "Resumo sanitizado copiado para a área de transferência."
       );
     } catch {
-      Alert.alert(
+      showDialog(
         "Erro ao copiar",
         "Não foi possível copiar o diagnóstico para a área de transferência."
       );
     }
-  }, [analyticsSummary, circuitStates, extractorVersion]);
+  }, [analyticsSummary, circuitStates, extractorVersion, showDialog]);
 
   const handleClearLogs = useCallback(() => {
     appLogger.clear();
@@ -414,6 +444,15 @@ export default function App() {
           </View>
 
           <StatusBar style="light" />
+          <ConfirmDialog
+            visible={dialogState.visible}
+            title={dialogState.title}
+            message={dialogState.message}
+            actions={dialogState.actions}
+            onClose={() =>
+              setDialogState((prev) => ({ ...prev, visible: false }))
+            }
+          />
       </View>
     </SafeErrorBoundary>
   );

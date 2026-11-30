@@ -8,6 +8,10 @@ interface NativeMediaStoreModule {
     mode: DownloadMode
   ) => Promise<{ savedUri: string; displayPath: string }>;
   deleteMediaUri?: (uriString: string) => Promise<boolean>;
+  openOrShareMedia?: (
+    uriString: string,
+    mimeType?: string
+  ) => Promise<boolean>;
 }
 
 export interface SavedMediaLocation {
@@ -88,4 +92,26 @@ export async function deleteMediaFile(fileUri: string): Promise<void> {
       return;
     }
   }
+}
+
+/**
+ * Abre ou compartilha mídia salva (suporta content:// do MediaStore e file://).
+ */
+export async function openSavedMedia(
+  fileUri: string,
+  mode?: DownloadMode
+): Promise<boolean> {
+  if (!fileUri) {
+    return false;
+  }
+  if (Platform.OS === "android") {
+    const nativeModule = NativeModules.MediaBoxYtDlp as
+      | NativeMediaStoreModule
+      | undefined;
+    if (nativeModule?.openOrShareMedia) {
+      const mimeType = mode === "audio" ? "audio/*" : "video/*";
+      return nativeModule.openOrShareMedia(fileUri, mimeType);
+    }
+  }
+  return false;
 }
