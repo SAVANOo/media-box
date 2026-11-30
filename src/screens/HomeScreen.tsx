@@ -328,7 +328,7 @@ export function HomeScreen({
             <TextInput
               ref={urlInputRef}
               style={[styles.input, styles.flex, { minWidth: 0 }]}
-              placeholder="https://www.tiktok.com/... ou youtube.com/..."
+              placeholder="URL do YouTube, TikTok, Instagram ou X/Twitter"
               placeholderTextColor={colors.muted}
               value={urlInput}
               onChangeText={setUrlInput}

@@ -7,6 +7,7 @@ interface NativeMediaStoreModule {
     filePath: string,
     mode: DownloadMode
   ) => Promise<{ savedUri: string; displayPath: string }>;
+  deleteMediaUri?: (uriString: string) => Promise<boolean>;
 }
 
 export interface SavedMediaLocation {
@@ -69,4 +70,22 @@ export async function saveMediaToDeviceLibrary(
     albumName: "Download/MediaBox",
     displayPath: `Download/MediaBox/${fileName}`,
   };
+}
+
+/**
+ * Remove o arquivo salvo no aparelho quando o usuário opta por excluir mídia + histórico.
+ */
+export async function deleteMediaFile(fileUri: string): Promise<void> {
+  if (!fileUri) {
+    return;
+  }
+  if (Platform.OS === "android") {
+    const nativeModule = NativeModules.MediaBoxYtDlp as
+      | NativeMediaStoreModule
+      | undefined;
+    if (nativeModule?.deleteMediaUri) {
+      await nativeModule.deleteMediaUri(fileUri);
+      return;
+    }
+  }
 }

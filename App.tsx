@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Animated,
   Platform,
   Pressable,
   StatusBar as RNStatusBar,
@@ -40,6 +41,7 @@ import {
   type DownloadRecord,
   type HistoryRepository,
 } from "./src/storage/historyDb.ts";
+import { deleteMediaFile } from "./src/storage/mediaStorage.ts";
 import { colors, fonts, radii } from "./src/theme/tokens.ts";
 
 type AppTab = "download" | "downloads" | "analytics";
@@ -164,6 +166,30 @@ export default function App() {
     await refreshHistory(historyRepo);
   }, [historyRepo, refreshHistory]);
 
+  const handleDeleteDownloadItem = useCallback(
+    async (record: DownloadRecord, deleteFile: boolean) => {
+      if (deleteFile && record.fileUri) {
+        await deleteMediaFile(record.fileUri);
+      }
+      if (!historyRepo) {
+        return;
+      }
+      await historyRepo.deleteDownload(record.id);
+      await refreshHistory(historyRepo);
+    },
+    [historyRepo, refreshHistory]
+  );
+
+  const tabAnim = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    tabAnim.setValue(0);
+    Animated.timing(tabAnim, {
+      toValue: 1,
+      duration: 180,
+      useNativeDriver: true,
+    }).start();
+  }, [activeTab, tabAnim]);
+
   const handleShareFile = useCallback(async (fileUri: string) => {
     try {
       const available = await Sharing.isAvailableAsync();
@@ -259,7 +285,22 @@ export default function App() {
   return (
     <SafeErrorBoundary>
       <View style={styles.safeArea}>
-          <View style={styles.content}>
+          <Animated.View
+            style={[
+              styles.content,
+              {
+                opacity: tabAnim,
+                transform: [
+                  {
+                    translateY: tabAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [6, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
             <View
               style={[
                 styles.tabPane,
@@ -284,6 +325,9 @@ export default function App() {
                   downloading={downloading}
                   onRetry={handleRetryDownload}
                   onClear={() => void handleClearHistory()}
+                  onDeleteItem={(record, deleteFile) =>
+                    void handleDeleteDownloadItem(record, deleteFile)
+                  }
                   onShare={(uri) => void handleShareFile(uri)}
                 />
               </View>
@@ -303,7 +347,7 @@ export default function App() {
                 />
               </View>
             ) : null}
-          </View>
+          </Animated.View>
 
           <View style={styles.tabBar}>
             {TAB_ITEMS.map((tab) => {

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  Alert,
   FlatList,
   Image,
   Pressable,
@@ -24,6 +25,7 @@ interface DownloadsTabProps {
   downloading?: boolean;
   onRetry: (record: DownloadRecord) => void;
   onClear: () => void;
+  onDeleteItem: (record: DownloadRecord, deleteFile: boolean) => void;
   onShare: (fileUri: string) => void;
 }
 
@@ -69,6 +71,7 @@ export function DownloadsTab({
   downloading = false,
   onRetry,
   onClear,
+  onDeleteItem,
   onShare,
 }: DownloadsTabProps) {
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -230,47 +233,84 @@ export function DownloadsTab({
               </Text>
             ) : null}
 
-            {canShare || canRetry ? (
-              <View style={styles.actionsRow}>
-                {canShare && display.fileUri ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Abrir ou compartilhar ${display.title}`}
-                    onPress={() => onShare(display.fileUri!)}
-                    style={styles.shareBtn}
-                  >
-                    <Ionicons
-                      name="share-social-outline"
-                      size={16}
-                      color={colors.primaryText}
-                    />
-                    <Text style={styles.shareBtnText}>
-                      Abrir / Compartilhar
-                    </Text>
-                  </Pressable>
-                ) : null}
+            <View style={styles.actionsRow}>
+              {canShare && display.fileUri ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Abrir ou compartilhar ${display.title}`}
+                  onPress={() => onShare(display.fileUri!)}
+                  style={styles.shareBtn}
+                >
+                  <Ionicons
+                    name="share-social-outline"
+                    size={16}
+                    color={colors.primaryText}
+                  />
+                  <Text style={styles.shareBtnText}>
+                    Abrir / Compartilhar
+                  </Text>
+                </Pressable>
+              ) : null}
 
-                {canRetry ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Tentar novamente ${display.title}`}
-                    disabled={downloading}
-                    onPress={() => onRetry(record)}
-                    style={[
-                      styles.retryBtn,
-                      downloading && styles.btnDisabled,
-                    ]}
-                  >
-                    <Ionicons
-                      name="refresh-outline"
-                      size={16}
-                      color={colors.chipActiveText}
-                    />
-                    <Text style={styles.retryBtnText}>Tentar</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
+              {canRetry ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Tentar novamente ${display.title}`}
+                  disabled={downloading}
+                  onPress={() => onRetry(record)}
+                  style={[
+                    styles.retryBtn,
+                    downloading && styles.btnDisabled,
+                  ]}
+                >
+                  <Ionicons
+                    name="refresh-outline"
+                    size={16}
+                    color={colors.chipActiveText}
+                  />
+                  <Text style={styles.retryBtnText}>Tentar</Text>
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Excluir ${display.title}`}
+                onPress={() => {
+                  const buttons: {
+                    text: string;
+                    style?: "default" | "cancel" | "destructive";
+                    onPress?: () => void;
+                  }[] = [
+                    { text: "Cancelar", style: "cancel" },
+                    {
+                      text: "Apenas da lista",
+                      onPress: () => onDeleteItem(record, false),
+                    },
+                  ];
+                  if (record.fileUri) {
+                    buttons.push({
+                      text: "Lista e arquivo",
+                      style: "destructive",
+                      onPress: () => onDeleteItem(record, true),
+                    });
+                  }
+                  Alert.alert(
+                    "Excluir download",
+                    record.fileUri
+                      ? "Deseja remover apenas do histórico ou apagar também o arquivo salvo no aparelho?"
+                      : "Deseja remover este item do histórico?",
+                    buttons
+                  );
+                }}
+                style={styles.deleteItemBtn}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={16}
+                  color={colors.danger}
+                />
+              </Pressable>
+            </View>
           </View>
         );
       }}
@@ -476,5 +516,15 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.6,
+  },
+  deleteItemBtn: {
+    width: 40,
+    height: 38,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

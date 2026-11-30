@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
@@ -537,6 +538,29 @@ class MediaBoxYtDlpModule(
             } catch (e: Exception) {
                 Log.e("MediaBoxYtDlp", "Erro ao salvar em Download/MediaBox", e)
                 promise.reject("SAVE_ERROR", e.message ?: "Erro ao salvar mídia em Downloads.")
+            }
+        }
+    }
+
+    @ReactMethod
+    fun deleteMediaUri(uriString: String, promise: Promise) {
+        executor.execute {
+            try {
+                if (uriString.startsWith("content://")) {
+                    val deleted = reactApplicationContext.contentResolver.delete(
+                        Uri.parse(uriString),
+                        null,
+                        null
+                    )
+                    promise.resolve(deleted > 0)
+                    return@execute
+                }
+                val cleanPath = uriString.removePrefix("file://")
+                val file = File(cleanPath)
+                promise.resolve(file.exists() && file.delete())
+            } catch (e: Exception) {
+                Log.w("MediaBoxYtDlp", "Não foi possível apagar arquivo: ${e.message}")
+                promise.resolve(false)
             }
         }
     }
