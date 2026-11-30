@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet("start", "android", "web")]
-    [string]$Mode = "start"
+    [ValidateSet("android", "start", "web")]
+    [string]$Mode = "android"
 )
 
 Set-StrictMode -Version Latest
