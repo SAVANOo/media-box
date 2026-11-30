@@ -4,6 +4,9 @@
     "correctness": "error",
     "suspicious": "warn"
   },
+  "rules": {
+    "unicorn/no-array-sort": "off"
+  },
   "ignorePatterns": [
     "node_modules/**",
     "android/**",
