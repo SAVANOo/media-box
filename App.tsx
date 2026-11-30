@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { useFonts } from "expo-font";
 import {
@@ -98,6 +99,7 @@ export default function App() {
   const [extractorVersion, setExtractorVersion] = useState<string | null>(null);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [logsRevision, setLogsRevision] = useState(0);
 
   const refreshHistory = useCallback(async (repo?: HistoryRepository | null) => {
     const target = repo ?? historyRepo;
@@ -246,7 +248,7 @@ export default function App() {
       successCount: completedHistory,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history, activeTab]);
+  }, [history, activeTab, logsRevision]);
 
   const analyticsEvents = useMemo(
     () =>
@@ -262,14 +264,41 @@ export default function App() {
         platform: ev.platform,
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [history, activeTab]
+    [history, activeTab, logsRevision]
   );
 
   const circuitStates = useMemo(
     () => platformCircuitBreaker.getAllStates(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [history, activeTab]
+    [history, activeTab, logsRevision]
   );
+
+  const handleCopyDiagnostics = useCallback(async () => {
+    try {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        extractorVersion,
+        circuitStates,
+        summary: analyticsSummary,
+        recentEvents: appLogger.getEvents().slice(0, 25),
+      };
+      await Clipboard.setStringAsync(JSON.stringify(payload, null, 2));
+      Alert.alert(
+        "Diagnóstico copiado",
+        "Resumo sanitizado copiado para a área de transferência."
+      );
+    } catch {
+      Alert.alert(
+        "Erro ao copiar",
+        "Não foi possível copiar o diagnóstico para a área de transferência."
+      );
+    }
+  }, [analyticsSummary, circuitStates, extractorVersion]);
+
+  const handleClearLogs = useCallback(() => {
+    appLogger.clear();
+    setLogsRevision((prev) => prev + 1);
+  }, []);
 
   if (!splashDone || (!fontsLoaded && !fontError)) {
     return (
@@ -344,6 +373,8 @@ export default function App() {
                   updateMessage={updateMessage}
                   updateError={updateError}
                   onUpdateYtDlp={() => void handleUpdateYtDlp()}
+                  onCopyDiagnostics={() => void handleCopyDiagnostics()}
+                  onClearLogs={handleClearLogs}
                 />
               </View>
             ) : null}

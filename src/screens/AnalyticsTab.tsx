@@ -38,6 +38,8 @@ interface AnalyticsTabProps {
   updateMessage?: string | null;
   updateError?: string | null;
   onUpdateYtDlp: () => void;
+  onCopyDiagnostics?: () => void;
+  onClearLogs?: () => void;
 }
 
 const SERVICES: { id: MediaPlatform; label: string }[] = [
@@ -97,6 +99,8 @@ export function AnalyticsTab({
   updateMessage = null,
   updateError = null,
   onUpdateYtDlp,
+  onCopyDiagnostics,
+  onClearLogs,
 }: AnalyticsTabProps) {
   return (
     <ScrollView
@@ -200,7 +204,39 @@ export function AnalyticsTab({
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Eventos recentes</Text>
+        <View style={styles.eventsHeader}>
+          <Text style={styles.sectionTitle}>Eventos recentes</Text>
+          <View style={styles.eventsActions}>
+            {onCopyDiagnostics ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Copiar diagnóstico sanitizado"
+                onPress={onCopyDiagnostics}
+                style={styles.smallActionBtn}
+              >
+                <Ionicons name="copy-outline" size={14} color={colors.text} />
+                <Text style={styles.smallActionText}>Copiar</Text>
+              </Pressable>
+            ) : null}
+            {onClearLogs && events.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Limpar eventos locais"
+                onPress={onClearLogs}
+                style={styles.smallActionBtn}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={14}
+                  color={colors.danger}
+                />
+                <Text style={[styles.smallActionText, { color: colors.danger }]}>
+                  Limpar
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
         {events.length === 0 ? (
           <Text style={styles.emptyText}>
             Nenhum evento registrado nesta sessão.
@@ -388,5 +424,32 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fonts.mono,
     fontSize: 11,
+  },
+  eventsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  eventsActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  smallActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.inputBg,
+  },
+  smallActionText: {
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
   },
 });
