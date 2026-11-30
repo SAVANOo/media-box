@@ -58,7 +58,18 @@ try {
             $installed = (& $adb shell pm list packages com.savano.mediabox 2>$null)
             if ($Rebuild -or -not ($installed -match "com.savano.mediabox")) {
                 Write-Host "Compilando e instalando Development Build no emulador..." -ForegroundColor Cyan
-                & npx.cmd expo run:android
+                $link = "C:\Temp\mb-build"
+                if (-not (Test-Path "C:\Temp")) { New-Item -ItemType Directory -Force -Path "C:\Temp" | Out-Null }
+                if (Test-Path $link) { cmd /c rmdir "$link" }
+                cmd /c mklink /J "$link" "$RepoRoot" | Out-Null
+                try {
+                    Push-Location $link
+                    & npx.cmd expo run:android
+                }
+                finally {
+                    Pop-Location
+                    if (Test-Path $link) { cmd /c rmdir "$link" }
+                }
             } else {
                 Write-Host "App já instalado! Abrindo Metro + Media Box no emulador..." -ForegroundColor Cyan
                 Start-Process -FilePath "powershell.exe" -ArgumentList "-NoExit", "-Command", "cd '$RepoRoot'; npx.cmd expo start --dev-client" | Out-Null
