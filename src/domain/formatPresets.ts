@@ -48,9 +48,11 @@ export function buildQualityOptions(
   );
 
   if (mode === "audio") {
+    // Hermes não suporta ES2023 Array#toSorted() em produção
+    // oxlint-disable-next-line unicorn/no-array-sort
     const audioOnly = cleanFormats
       .filter((fmt) => fmt.hasAudio && !fmt.hasVideo)
-      .toSorted((a, b) => (b.abrKbps ?? 0) - (a.abrKbps ?? 0));
+      .sort((a, b) => (b.abrKbps ?? 0) - (a.abrKbps ?? 0));
 
     if (audioOnly.length === 0) {
       return [
@@ -124,7 +126,9 @@ export function buildQualityOptions(
     }
   }
 
-  const sortedHeights = [...byHeight.keys()].toSorted((a, b) => b - a);
+  // Hermes não suporta ES2023 Array#toSorted() em produção
+  // oxlint-disable-next-line unicorn/no-array-sort
+  const sortedHeights = [...byHeight.keys()].sort((a, b) => b - a);
   if (sortedHeights.length === 0) {
     return [
       {

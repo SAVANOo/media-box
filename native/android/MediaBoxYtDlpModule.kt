@@ -148,6 +148,7 @@ class MediaBoxYtDlpModule(
         return when {
             lower.contains("tiktok.com") -> "tiktok"
             lower.contains("x.com") || lower.contains("twitter.com") || lower.contains("t.co") -> "twitter"
+            lower.contains("instagram.com") || lower.contains("instagr.am") -> "instagram"
             else -> "youtube"
         }
     }
