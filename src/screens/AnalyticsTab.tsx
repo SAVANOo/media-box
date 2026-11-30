@@ -1,0 +1,377 @@
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import type { MediaPlatform } from "../domain/mediaTypes.ts";
+import { colors, fonts, radii } from "../theme/tokens.ts";
+
+export type CircuitState = "closed" | "open" | "half-open";
+
+export type CircuitStatesMap = Record<MediaPlatform, CircuitState>;
+
+export interface AnalyticsEventItem {
+  id: string;
+  level: "info" | "warn" | "error";
+  category: "experience" | "technical";
+  message: string;
+  timestamp: string;
+  platform?: MediaPlatform;
+}
+
+export interface AnalyticsSummary {
+  experiencesCount: number;
+  errorsCount: number;
+  successCount?: number;
+}
+
+interface AnalyticsTabProps {
+  events?: AnalyticsEventItem[];
+  summary?: AnalyticsSummary;
+  circuitStates?: Partial<CircuitStatesMap>;
+  extractorVersion?: string | null;
+  updatingYtDlp: boolean;
+  updateMessage?: string | null;
+  updateError?: string | null;
+  onUpdateYtDlp: () => void;
+}
+
+const SERVICES: { id: MediaPlatform; label: string }[] = [
+  { id: "tiktok", label: "TikTok" },
+  { id: "twitter", label: "Twitter / X" },
+  { id: "youtube", label: "YouTube" },
+];
+
+function getCircuitMeta(state: CircuitState): {
+  label: string;
+  color: string;
+  icon: "shield-checkmark-outline" | "warning-outline" | "alert-circle-outline";
+} {
+  switch (state) {
+    case "open":
+      return {
+        label: "Aberto (Indisponível)",
+        color: colors.danger,
+        icon: "alert-circle-outline",
+      };
+    case "half-open":
+      return {
+        label: "Meio-aberto (Em teste)",
+        color: colors.warning,
+        icon: "warning-outline",
+      };
+    default:
+      return {
+        label: "Fechado (Saudável)",
+        color: colors.success,
+        icon: "shield-checkmark-outline",
+      };
+  }
+}
+
+export function AnalyticsTab({
+  events = [],
+  summary = { experiencesCount: 0, errorsCount: 0 },
+  circuitStates = {},
+  extractorVersion = null,
+  updatingYtDlp,
+  updateMessage = null,
+  updateError = null,
+  onUpdateYtDlp,
+}: AnalyticsTabProps) {
+  return (
+    <ScrollView
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.header}>
+        <Text style={styles.title}>Analytics & Status</Text>
+        <Text style={styles.subtitle}>
+          Saúde dos extratores, circuitos e diagnósticos locais.
+        </Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Status dos Serviços</Text>
+        {SERVICES.map((service) => {
+          const state: CircuitState = circuitStates[service.id] ?? "closed";
+          const meta = getCircuitMeta(state);
+          return (
+            <View key={service.id} style={styles.serviceRow}>
+              <View style={styles.serviceLeft}>
+                <Ionicons name={meta.icon} size={18} color={meta.color} />
+                <Text style={styles.serviceName}>{service.label}</Text>
+              </View>
+              <View
+                style={[styles.stateBadge, { borderColor: meta.color }]}
+              >
+                <Text style={[styles.stateText, { color: meta.color }]}>
+                  {meta.label}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={styles.metricsRow}>
+        <View style={styles.metricCard}>
+          <Text style={styles.metricLabel}>Experiências</Text>
+          <Text style={[styles.metricValue, { color: colors.success }]}>
+            {summary.experiencesCount}
+          </Text>
+          <Text style={styles.metricHint}>Ações e conclusões</Text>
+        </View>
+
+        <View style={styles.metricCard}>
+          <Text style={styles.metricLabel}>Erros</Text>
+          <Text style={[styles.metricValue, { color: colors.danger }]}>
+            {summary.errorsCount}
+          </Text>
+          <Text style={styles.metricHint}>Falhas técnicas</Text>
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.extractorHeader}>
+          <View style={styles.flex}>
+            <Text style={styles.sectionTitle}>Extrator (yt-dlp)</Text>
+            <Text style={styles.versionText}>
+              {extractorVersion
+                ? `Versão atual: ${extractorVersion}`
+                : "Versão verificada sob demanda"}
+            </Text>
+          </View>
+        </View>
+
+        {updateError ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{updateError}</Text>
+          </View>
+        ) : null}
+
+        {updateMessage ? (
+          <View style={styles.successBox}>
+            <Text style={styles.successText}>{updateMessage}</Text>
+          </View>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Atualizar extrator yt-dlp"
+          disabled={updatingYtDlp}
+          onPress={onUpdateYtDlp}
+          style={[styles.primaryBtn, updatingYtDlp && styles.btnDisabled]}
+        >
+          {updatingYtDlp ? (
+            <ActivityIndicator color={colors.primaryText} />
+          ) : (
+            <View style={styles.btnContent}>
+              <Ionicons
+                name="refresh-outline"
+                size={18}
+                color={colors.primaryText}
+              />
+              <Text style={styles.primaryBtnText}>
+                Atualizar extrator (yt-dlp)
+              </Text>
+            </View>
+          )}
+        </Pressable>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Eventos recentes</Text>
+        {events.length === 0 ? (
+          <Text style={styles.emptyText}>
+            Nenhum evento registrado nesta sessão.
+          </Text>
+        ) : (
+          events.slice(0, 10).map((ev) => (
+            <View key={ev.id} style={styles.eventRow}>
+              <Text style={styles.eventMessage} numberOfLines={2}>
+                {ev.message}
+              </Text>
+              <Text style={styles.eventMeta}>
+                {ev.category === "technical" ? "Técnico" : "Experiência"} •{" "}
+                {ev.timestamp}
+              </Text>
+            </View>
+          ))
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scrollContent: {
+    padding: 20,
+    gap: 16,
+  },
+  flex: {
+    flex: 1,
+  },
+  header: {
+    gap: 4,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 26,
+  },
+  subtitle: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+    gap: 12,
+  },
+  sectionTitle: {
+    color: colors.text,
+    fontFamily: fonts.bodyBold,
+    fontSize: 16,
+  },
+  serviceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  serviceLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  serviceName: {
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
+  },
+  stateBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    backgroundColor: colors.inputBg,
+  },
+  stateText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 11,
+  },
+  metricsRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  metricCard: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+    gap: 4,
+  },
+  metricLabel: {
+    color: colors.muted,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+  },
+  metricValue: {
+    fontFamily: fonts.display,
+    fontSize: 28,
+  },
+  metricHint: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 11,
+  },
+  extractorHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  versionText: {
+    color: colors.muted,
+    fontFamily: fonts.mono,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  primaryBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: radii.md,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  primaryBtnText: {
+    color: colors.primaryText,
+    fontFamily: fonts.bodyBold,
+    fontSize: 14,
+  },
+  btnDisabled: {
+    opacity: 0.6,
+  },
+  errorBox: {
+    backgroundColor: colors.dangerBg,
+    borderRadius: radii.md,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.danger,
+  },
+  errorText: {
+    color: colors.dangerText,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  successBox: {
+    backgroundColor: colors.successBg,
+    borderRadius: radii.md,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.success,
+  },
+  successText: {
+    color: colors.successText,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  emptyText: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  eventRow: {
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: 2,
+  },
+  eventMessage: {
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  eventMeta: {
+    color: colors.muted,
+    fontFamily: fonts.mono,
+    fontSize: 11,
+  },
+});

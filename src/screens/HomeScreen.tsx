@@ -12,7 +12,8 @@ import {
   View,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { AnimatedBrandLogo } from "../components/AnimatedBrandLogo.tsx";
 import type {
   DownloadMode,
   DownloadProgress,
@@ -25,25 +26,17 @@ import {
   NativeMediaExtractor,
   mapExtractorError,
 } from "../services/mediaExtractor.ts";
-import {
-  openAppHistoryDb,
-  toDownloadDisplayItem,
-  type DownloadRecord,
-  type HistoryRepository,
+import type {
+  DownloadRecord,
+  HistoryRepository,
 } from "../storage/historyDb.ts";
 import { saveMediaToDeviceLibrary } from "../storage/mediaStorage.ts";
+import { colors, fonts, radii } from "../theme/tokens.ts";
 
 const PLATFORM_LABELS: Record<string, string> = {
   tiktok: "TikTok",
   twitter: "Twitter / X",
   youtube: "YouTube",
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Aguardando",
-  downloading: "Baixando",
-  completed: "Salvo",
-  failed: "Falhou",
 };
 
 function formatDuration(seconds: number | null | undefined): string {
@@ -55,8 +48,38 @@ function formatDuration(seconds: number | null | undefined): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function HomeScreen() {
-  const extractor = useMemo(() => new NativeMediaExtractor(), []);
+function formatSizeMb(bytes: number | null | undefined): string | null {
+  if (bytes === null || bytes === undefined || bytes <= 0) {
+    return null;
+  }
+  const mb = bytes / (1024 * 1024);
+  return `${mb.toFixed(mb >= 10 ? 0 : 1)} MB`;
+}
+
+export interface RetryDownloadRequest {
+  record: DownloadRecord;
+  nonce: number;
+}
+
+interface HomeScreenProps {
+  extractor?: NativeMediaExtractor;
+  historyRepo?: HistoryRepository | null;
+  onHistoryUpdated?: () => Promise<void>;
+  onDownloadingChange?: (downloading: boolean) => void;
+  onShareFile?: (fileUri: string) => Promise<void>;
+  retryRequest?: RetryDownloadRequest | null;
+}
+
+export function HomeScreen({
+  extractor: externalExtractor,
+  historyRepo = null,
+  onHistoryUpdated,
+  onDownloadingChange,
+  onShareFile,
+  retryRequest = null,
+}: HomeScreenProps) {
+  const defaultExtractor = useMemo(() => new NativeMediaExtractor(), []);
+  const extractor = externalExtractor ?? defaultExtractor;
 
   const [urlInput, setUrlInput] = useState("");
   const [mode, setMode] = useState<DownloadMode>("video");
@@ -69,41 +92,22 @@ export function HomeScreen() {
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [updatingYtDlp, setUpdatingYtDlp] = useState(false);
+  const [lastSavedUri, setLastSavedUri] = useState<string | null>(null);
 
-  const [historyRepo, setHistoryRepo] = useState<HistoryRepository | null>(
-    null
+  const updateDownloading = useCallback(
+    (value: boolean) => {
+      setDownloading(value);
+      onDownloadingChange?.(value);
+    },
+    [onDownloadingChange]
   );
-  const [history, setHistory] = useState<DownloadRecord[]>([]);
-
-  const refreshHistory = useCallback(async (repo: HistoryRepository) => {
-    const items = await repo.listDownloads(30);
-    setHistory(items);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    void openAppHistoryDb()
-      .then(async (repo) => {
-        if (!mounted) {
-          return;
-        }
-        setHistoryRepo(repo);
-        await refreshHistory(repo);
-      })
-      .catch(() => {
-        // Falha silenciosa ao abrir histórico offline
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [refreshHistory]);
 
   const handleFetchInfo = useCallback(
     async (rawUrl?: string) => {
       const targetUrl = rawUrl ?? urlInput;
       setErrorMessage(null);
       setStatusMessage(null);
+      setLastSavedUri(null);
 
       const validation = validateMediaUrl(targetUrl);
       if (!validation.ok) {
@@ -166,6 +170,18 @@ export function HomeScreen() {
     );
   }, [mediaInfo, mode]);
 
+  useEffect(() => {
+    if (!mediaInfo) {
+      return;
+    }
+    const stillValid = availableFormats.some(
+      (f) => f.formatId === selectedFormatId
+    );
+    if (!stillValid) {
+      setSelectedFormatId(availableFormats[0]?.formatId);
+    }
+  }, [availableFormats, mediaInfo, selectedFormatId]);
+
   const handleDownload = useCallback(
     async (retryRecord?: DownloadRecord) => {
       const targetUrl = retryRecord?.url ?? mediaInfo?.url ?? urlInput;
@@ -178,7 +194,8 @@ export function HomeScreen() {
 
       setErrorMessage(null);
       setStatusMessage(null);
-      setDownloading(true);
+      setLastSavedUri(null);
+      updateDownloading(true);
       setProgress({
         progress: 0,
         etaSeconds: null,
@@ -206,7 +223,7 @@ export function HomeScreen() {
           } else {
             await historyRepo.updateStatus(recordId, "downloading");
           }
-          await refreshHistory(historyRepo);
+          await onHistoryUpdated?.();
         } catch {
           // Segue o download mesmo se o histórico falhar
         }
@@ -232,9 +249,10 @@ export function HomeScreen() {
             fileUri: saved.savedUri,
             errorMessage: null,
           });
-          await refreshHistory(historyRepo);
+          await onHistoryUpdated?.();
         }
 
+        setLastSavedUri(saved.savedUri);
         setStatusMessage(
           `Salvo na galeria (${saved.albumName}): ${result.title}`
         );
@@ -246,13 +264,13 @@ export function HomeScreen() {
             await historyRepo.updateStatus(recordId, "failed", {
               errorMessage: friendlyError,
             });
-            await refreshHistory(historyRepo);
+            await onHistoryUpdated?.();
           } catch {
             // Ignora falha secundária de SQLite
           }
         }
       } finally {
-        setDownloading(false);
+        updateDownloading(false);
         setProgress(null);
       }
     },
@@ -262,193 +280,233 @@ export function HomeScreen() {
       historyRepo,
       mediaInfo,
       mode,
-      refreshHistory,
+      onHistoryUpdated,
       selectedFormatId,
+      updateDownloading,
       urlInput,
     ]
   );
 
-  const handleUpdateExtractor = useCallback(async () => {
-    setUpdatingYtDlp(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
-      const res = await extractor.updateYtDlp();
-      setStatusMessage(res.message);
-    } catch (error) {
-      setErrorMessage(mapExtractorError(error));
-    } finally {
-      setUpdatingYtDlp(false);
-    }
-  }, [extractor]);
-
-  const handleClearHistory = useCallback(async () => {
-    if (!historyRepo) {
+  useEffect(() => {
+    if (!retryRequest) {
       return;
     }
-    await historyRepo.clearHistory();
-    await refreshHistory(historyRepo);
-  }, [historyRepo, refreshHistory]);
+    setUrlInput(retryRequest.record.url);
+    setMode(retryRequest.record.mode);
+    void handleDownload(retryRequest.record);
+  }, [retryRequest, handleDownload]);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
       >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.header}>
+        <View style={styles.header}>
+          <AnimatedBrandLogo active={loadingInfo || downloading} size={48} />
+          <View style={styles.flex}>
             <Text style={styles.title}>Media Box</Text>
             <Text style={styles.subtitle}>
               TikTok, Twitter/X e YouTube — vídeo ou áudio direto no aparelho.
             </Text>
           </View>
+        </View>
 
-          <View style={styles.card}>
-            <Text style={styles.label}>Cole o link do vídeo</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="https://www.tiktok.com/... ou youtube.com/..."
-              placeholderTextColor="#64748B"
-              value={urlInput}
-              onChangeText={setUrlInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              returnKeyType="search"
-              onSubmitEditing={() => void handleFetchInfo()}
-            />
+        <View style={styles.card}>
+          <Text style={styles.label}>Cole o link do vídeo</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="https://www.tiktok.com/... ou youtube.com/..."
+            placeholderTextColor={colors.muted}
+            value={urlInput}
+            onChangeText={setUrlInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            returnKeyType="search"
+            onSubmitEditing={() => void handleFetchInfo()}
+          />
 
-            <View style={styles.rowGap}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Colar link da área de transferência"
-                onPress={() => void handlePasteClipboard()}
-                style={[styles.secondaryBtn, styles.flex]}
-              >
-                <Text style={styles.secondaryBtnText}>Colar</Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Limpar campo de link"
-                onPress={() => {
-                  setUrlInput("");
-                  setMediaInfo(null);
-                  setErrorMessage(null);
-                  setStatusMessage(null);
-                }}
-                style={styles.secondaryBtn}
-              >
-                <Text style={styles.secondaryBtnText}>Limpar</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.modeRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Selecionar formato vídeo MP4"
-                onPress={() => {
-                  setMode("video");
-                  setSelectedFormatId(undefined);
-                }}
-                style={[
-                  styles.modeChip,
-                  mode === "video" && styles.modeChipActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.modeChipText,
-                    mode === "video" && styles.modeChipTextActive,
-                  ]}
-                >
-                  Vídeo (MP4)
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Selecionar formato áudio M4A"
-                onPress={() => {
-                  setMode("audio");
-                  setSelectedFormatId(undefined);
-                }}
-                style={[
-                  styles.modeChip,
-                  mode === "audio" && styles.modeChipActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.modeChipText,
-                    mode === "audio" && styles.modeChipTextActive,
-                  ]}
-                >
-                  Áudio (M4A)
-                </Text>
-              </Pressable>
-            </View>
+          <View style={styles.rowGap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Colar link da área de transferência"
+              onPress={() => void handlePasteClipboard()}
+              style={[styles.secondaryBtn, styles.flex]}
+            >
+              <Ionicons
+                name="clipboard-outline"
+                size={16}
+                color={colors.text}
+              />
+              <Text style={styles.secondaryBtnText}>Colar</Text>
+            </Pressable>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Buscar informações da mídia"
-              disabled={loadingInfo || downloading}
-              onPress={() => void handleFetchInfo()}
-              style={[
-                styles.primaryBtn,
-                (loadingInfo || downloading) && styles.btnDisabled,
-              ]}
+              accessibilityLabel="Limpar campo de link"
+              onPress={() => {
+                setUrlInput("");
+                setMediaInfo(null);
+                setErrorMessage(null);
+                setStatusMessage(null);
+                setLastSavedUri(null);
+              }}
+              style={styles.secondaryBtn}
             >
-              {loadingInfo ? (
-                <ActivityIndicator color="#0F172A" />
-              ) : (
-                <Text style={styles.primaryBtnText}>Buscar mídia</Text>
-              )}
+              <Ionicons
+                name="close-circle-outline"
+                size={16}
+                color={colors.text}
+              />
+              <Text style={styles.secondaryBtnText}>Limpar</Text>
             </Pressable>
           </View>
 
-          {errorMessage ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMessage}</Text>
-            </View>
-          ) : null}
+          <View style={styles.modeRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Selecionar formato vídeo MP4"
+              onPress={() => {
+                setMode("video");
+                setSelectedFormatId(undefined);
+              }}
+              style={[
+                styles.modeChip,
+                mode === "video" && styles.modeChipActive,
+              ]}
+            >
+              <Ionicons
+                name="videocam-outline"
+                size={16}
+                color={mode === "video" ? colors.chipActiveText : colors.muted}
+              />
+              <Text
+                style={[
+                  styles.modeChipText,
+                  mode === "video" && styles.modeChipTextActive,
+                ]}
+              >
+                Vídeo (MP4)
+              </Text>
+            </Pressable>
 
-          {statusMessage ? (
-            <View style={styles.successBox}>
-              <Text style={styles.successText}>{statusMessage}</Text>
-            </View>
-          ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Selecionar formato áudio M4A ou MP3"
+              onPress={() => {
+                setMode("audio");
+                setSelectedFormatId(undefined);
+              }}
+              style={[
+                styles.modeChip,
+                mode === "audio" && styles.modeChipActive,
+              ]}
+            >
+              <Ionicons
+                name="musical-notes-outline"
+                size={16}
+                color={mode === "audio" ? colors.chipActiveText : colors.muted}
+              />
+              <Text
+                style={[
+                  styles.modeChipText,
+                  mode === "audio" && styles.modeChipTextActive,
+                ]}
+              >
+                Áudio (M4A/MP3)
+              </Text>
+            </Pressable>
+          </View>
 
-          {mediaInfo ? (
-            <View style={styles.card}>
-              <View style={styles.mediaHeader}>
-                {mediaInfo.thumbnailUrl ? (
-                  <Image
-                    source={{ uri: mediaInfo.thumbnailUrl }}
-                    style={styles.thumbnail}
-                  />
-                ) : null}
-                <View style={styles.flex}>
-                  <Text style={styles.badge}>
-                    {PLATFORM_LABELS[mediaInfo.platform] ?? mediaInfo.platform}
-                    {mediaInfo.durationSeconds
-                      ? ` • ${formatDuration(mediaInfo.durationSeconds)}`
-                      : ""}
-                  </Text>
-                  <Text style={styles.mediaTitle} numberOfLines={2}>
-                    {mediaInfo.title}
-                  </Text>
-                </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Buscar informações da mídia"
+            disabled={loadingInfo || downloading}
+            onPress={() => void handleFetchInfo()}
+            style={[
+              styles.primaryBtn,
+              (loadingInfo || downloading) && styles.btnDisabled,
+            ]}
+          >
+            {loadingInfo ? (
+              <ActivityIndicator color={colors.primaryText} />
+            ) : (
+              <View style={styles.btnContent}>
+                <Ionicons
+                  name="search-outline"
+                  size={18}
+                  color={colors.primaryText}
+                />
+                <Text style={styles.primaryBtnText}>Buscar mídia</Text>
               </View>
+            )}
+          </Pressable>
+        </View>
 
-              {availableFormats.length > 0 ? (
+        {errorMessage ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        ) : null}
+
+        {statusMessage ? (
+          <View style={styles.successBox}>
+            <Text style={styles.successText}>{statusMessage}</Text>
+            {lastSavedUri && onShareFile ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Abrir ou compartilhar mídia salva"
+                onPress={() => void onShareFile(lastSavedUri)}
+                style={styles.shareSavedBtn}
+              >
+                <Ionicons
+                  name="share-social-outline"
+                  size={16}
+                  color={colors.primaryText}
+                />
+                <Text style={styles.shareSavedBtnText}>
+                  Abrir / Compartilhar
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {mediaInfo ? (
+          <View style={styles.card}>
+            <View style={styles.mediaHeader}>
+              {mediaInfo.thumbnailUrl ? (
+                <Image
+                  source={{ uri: mediaInfo.thumbnailUrl }}
+                  style={styles.thumbnail}
+                />
+              ) : null}
+              <View style={styles.flex}>
+                <Text style={styles.badge}>
+                  {PLATFORM_LABELS[mediaInfo.platform] ?? mediaInfo.platform}
+                  {mediaInfo.durationSeconds
+                    ? ` • ${formatDuration(mediaInfo.durationSeconds)}`
+                    : ""}
+                </Text>
+                <Text style={styles.mediaTitle} numberOfLines={2}>
+                  {mediaInfo.title}
+                </Text>
+              </View>
+            </View>
+
+            {availableFormats.length > 0 ? (
+              <View style={styles.qualitySection}>
+                <Text style={styles.qualityHeading}>
+                  Qualidades disponíveis ({availableFormats.length})
+                </Text>
                 <View style={styles.qualityList}>
-                  {availableFormats.slice(0, 5).map((fmt) => {
+                  {availableFormats.map((fmt) => {
                     const active = selectedFormatId === fmt.formatId;
+                    const sizeLabel = formatSizeMb(fmt.fileSizeBytes);
                     return (
                       <Pressable
                         key={fmt.formatId}
@@ -466,110 +524,63 @@ export function HomeScreen() {
                           ]}
                         >
                           {fmt.label} ({fmt.ext.toUpperCase()})
+                          {sizeLabel ? ` • ${sizeLabel}` : ""}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
-              ) : null}
+              </View>
+            ) : null}
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Baixar mídia selecionada"
-                disabled={downloading}
-                onPress={() => void handleDownload()}
-                style={[styles.primaryBtn, downloading && styles.btnDisabled]}
-              >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Baixar mídia selecionada"
+              disabled={downloading}
+              onPress={() => void handleDownload()}
+              style={[styles.primaryBtn, downloading && styles.btnDisabled]}
+            >
+              <View style={styles.btnContent}>
+                <Ionicons
+                  name="download-outline"
+                  size={18}
+                  color={colors.primaryText}
+                />
                 <Text style={styles.primaryBtnText}>
                   {downloading
                     ? `Baixando... ${Math.round(progress?.progress ?? 0)}%`
                     : `Baixar ${mode === "audio" ? "Áudio" : "Vídeo"}`}
                 </Text>
-              </Pressable>
+              </View>
+            </Pressable>
 
-              {downloading && progress ? (
+            {downloading && progress ? (
+              <View style={styles.progressSection}>
                 <View style={styles.progressTrack}>
                   <View
                     style={[
                       styles.progressFill,
-                      { width: `${Math.min(100, Math.max(4, progress.progress))}%` },
+                      {
+                        width: `${Math.min(100, Math.max(4, progress.progress))}%`,
+                      },
                     ]}
                   />
                 </View>
-              ) : null}
-            </View>
-          ) : null}
-
-          <View style={styles.card}>
-            <View style={styles.historyHeader}>
-              <Text style={styles.sectionTitle}>Histórico recente</Text>
-              {history.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void handleClearHistory()}
-                >
-                  <Text style={styles.linkText}>Limpar</Text>
-                </Pressable>
-              ) : null}
-            </View>
-
-            {history.length === 0 ? (
-              <Text style={styles.emptyText}>
-                Nenhum download registrado ainda.
-              </Text>
-            ) : (
-              history.map((record) => {
-                const display = toDownloadDisplayItem(record);
-                return (
-                  <View key={record.createdAt + record.url} style={styles.historyItem}>
-                    <View style={styles.flex}>
-                      <Text style={styles.historyTitle} numberOfLines={1}>
-                        {display.title}
-                      </Text>
-                      <Text style={styles.historyMeta}>
-                        {PLATFORM_LABELS[display.platform] ?? display.platform} •{" "}
-                        {display.mode === "audio" ? "Áudio" : "Vídeo"} •{" "}
-                        {STATUS_LABELS[display.status] ?? display.status}
-                      </Text>
-                    </View>
-                    {display.status === "failed" ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => void handleDownload(record)}
-                        style={styles.retryBtn}
-                      >
-                        <Text style={styles.retryBtnText}>Tentar</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                );
-              })
-            )}
+                {progress.speedText ? (
+                  <Text style={styles.progressMeta} numberOfLines={1}>
+                    {progress.speedText}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </View>
-
-          <Pressable
-            accessibilityRole="button"
-            disabled={updatingYtDlp}
-            onPress={() => void handleUpdateExtractor()}
-            style={styles.updateBtn}
-          >
-            <Text style={styles.updateBtnText}>
-              {updatingYtDlp
-                ? "Atualizando extrator..."
-                : "Atualizar extrator (yt-dlp)"}
-            </Text>
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        ) : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#0F172A",
-  },
   flex: {
     flex: 1,
   },
@@ -578,39 +589,44 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   header: {
-    gap: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
   title: {
-    color: "#F8FAFC",
-    fontSize: 28,
-    fontWeight: "800",
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 26,
   },
   subtitle: {
-    color: "#94A3B8",
-    fontSize: 14,
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 13,
+    marginTop: 2,
   },
   card: {
-    backgroundColor: "#1E293B",
-    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: colors.border,
   },
   label: {
-    color: "#E2E8F0",
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
     fontSize: 14,
-    fontWeight: "600",
   },
   input: {
-    backgroundColor: "#0F172A",
-    color: "#F8FAFC",
-    borderRadius: 10,
+    backgroundColor: colors.inputBg,
+    color: colors.text,
+    fontFamily: fonts.mono,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: colors.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 13,
   },
   rowGap: {
     flexDirection: "row",
@@ -622,72 +638,104 @@ const styles = StyleSheet.create({
   },
   modeChip: {
     flex: 1,
+    flexDirection: "row",
+    gap: 6,
     paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: "#0F172A",
+    borderRadius: radii.md,
+    backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: colors.border,
     alignItems: "center",
+    justifyContent: "center",
   },
   modeChipActive: {
-    borderColor: "#38BDF8",
-    backgroundColor: "#0C4A6E",
+    borderColor: colors.primary,
+    backgroundColor: colors.chipActiveBg,
   },
   modeChipText: {
-    color: "#94A3B8",
-    fontWeight: "600",
-    fontSize: 14,
+    color: colors.muted,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
   },
   modeChipTextActive: {
-    color: "#E0F2FE",
+    color: colors.chipActiveText,
   },
   primaryBtn: {
-    backgroundColor: "#38BDF8",
-    borderRadius: 10,
+    backgroundColor: colors.primary,
+    borderRadius: radii.md,
     paddingVertical: 13,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  btnContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   primaryBtnText: {
-    color: "#0F172A",
+    color: colors.primaryText,
+    fontFamily: fonts.bodyBold,
     fontSize: 15,
-    fontWeight: "700",
   },
   secondaryBtn: {
-    backgroundColor: "#334155",
-    borderRadius: 10,
+    flexDirection: "row",
+    gap: 6,
+    backgroundColor: colors.inputBg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
     paddingVertical: 10,
     paddingHorizontal: 16,
     alignItems: "center",
+    justifyContent: "center",
   },
   secondaryBtnText: {
-    color: "#F8FAFC",
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
     fontSize: 14,
-    fontWeight: "600",
   },
   btnDisabled: {
     opacity: 0.6,
   },
   errorBox: {
-    backgroundColor: "#450A0A",
-    borderRadius: 10,
+    backgroundColor: colors.dangerBg,
+    borderRadius: radii.md,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#DC2626",
+    borderColor: colors.danger,
   },
   errorText: {
-    color: "#FECACA",
+    color: colors.dangerText,
+    fontFamily: fonts.body,
     fontSize: 14,
   },
   successBox: {
-    backgroundColor: "#052E16",
-    borderRadius: 10,
+    backgroundColor: colors.successBg,
+    borderRadius: radii.md,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#16A34A",
+    borderColor: colors.success,
+    gap: 10,
   },
   successText: {
-    color: "#BBF7D0",
+    color: colors.successText,
+    fontFamily: fonts.body,
     fontSize: 14,
+  },
+  shareSavedBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.primary,
+    borderRadius: radii.sm,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  shareSavedBtnText: {
+    color: colors.primaryText,
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
   },
   mediaHeader: {
     flexDirection: "row",
@@ -697,19 +745,27 @@ const styles = StyleSheet.create({
   thumbnail: {
     width: 84,
     height: 60,
-    borderRadius: 8,
-    backgroundColor: "#0F172A",
+    borderRadius: radii.sm,
+    backgroundColor: colors.inputBg,
   },
   badge: {
-    color: "#38BDF8",
+    color: colors.primary,
+    fontFamily: fonts.bodyBold,
     fontSize: 12,
-    fontWeight: "700",
     marginBottom: 4,
   },
   mediaTitle: {
-    color: "#F8FAFC",
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
     fontSize: 15,
-    fontWeight: "600",
+  },
+  qualitySection: {
+    gap: 8,
+  },
+  qualityHeading: {
+    color: colors.muted,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
   },
   qualityList: {
     flexDirection: "row",
@@ -718,89 +774,40 @@ const styles = StyleSheet.create({
   },
   qualityChip: {
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: "#0F172A",
+    paddingVertical: 7,
+    borderRadius: radii.sm,
+    backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: colors.border,
   },
   qualityChipActive: {
-    borderColor: "#38BDF8",
-    backgroundColor: "#0C4A6E",
+    borderColor: colors.primary,
+    backgroundColor: colors.chipActiveBg,
   },
   qualityChipText: {
-    color: "#94A3B8",
+    color: colors.muted,
+    fontFamily: fonts.bodySemiBold,
     fontSize: 12,
-    fontWeight: "600",
   },
   qualityChipTextActive: {
-    color: "#E0F2FE",
+    color: colors.chipActiveText,
+  },
+  progressSection: {
+    gap: 6,
   },
   progressTrack: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#0F172A",
+    backgroundColor: colors.inputBg,
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
-    backgroundColor: "#38BDF8",
+    backgroundColor: colors.primary,
   },
-  historyHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  sectionTitle: {
-    color: "#F8FAFC",
-    fontSize: 16,
-    fontWeight: "700",
-  },
-  linkText: {
-    color: "#38BDF8",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  emptyText: {
-    color: "#64748B",
-    fontSize: 14,
-  },
-  historyItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: "#334155",
-  },
-  historyTitle: {
-    color: "#E2E8F0",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  historyMeta: {
-    color: "#94A3B8",
-    fontSize: 12,
-    marginTop: 2,
-  },
-  retryBtn: {
-    backgroundColor: "#334155",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  retryBtnText: {
-    color: "#38BDF8",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  updateBtn: {
-    alignItems: "center",
-    paddingVertical: 12,
-  },
-  updateBtnText: {
-    color: "#64748B",
-    fontSize: 13,
-    fontWeight: "600",
+  progressMeta: {
+    color: colors.muted,
+    fontFamily: fonts.mono,
+    fontSize: 11,
   },
 });
