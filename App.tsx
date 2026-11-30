@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   View,
@@ -16,7 +18,6 @@ import {
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { SpaceGrotesk_700Bold } from "@expo-google-fonts/space-grotesk";
 import * as Sharing from "expo-sharing";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AnimatedBrandLogo } from "./src/components/AnimatedBrandLogo.tsx";
 import { SafeErrorBoundary } from "./src/components/SafeErrorBoundary.tsx";
 import {
@@ -246,21 +247,18 @@ export default function App() {
 
   if (!splashDone || (!fontsLoaded && !fontError)) {
     return (
-      <SafeAreaProvider>
-        <View style={styles.loadingScreen}>
-          <AnimatedBrandLogo active size={88} />
-          <Text style={styles.splashTitle}>Media Box</Text>
-          <Text style={styles.splashSubtitle}>Preparando tudo para você...</Text>
-          <StatusBar style="light" />
-        </View>
-      </SafeAreaProvider>
+      <View style={styles.loadingScreen}>
+        <AnimatedBrandLogo active size={88} />
+        <Text style={styles.splashTitle}>Media Box</Text>
+        <Text style={styles.splashSubtitle}>Preparando tudo para você...</Text>
+        <StatusBar style="light" />
+      </View>
     );
   }
 
   return (
-    <SafeAreaProvider>
-      <SafeErrorBoundary>
-        <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+    <SafeErrorBoundary>
+      <View style={styles.safeArea}>
           <View style={styles.content}>
             <View
               style={[
@@ -341,9 +339,8 @@ export default function App() {
           </View>
 
           <StatusBar style="light" />
-        </SafeAreaView>
-      </SafeErrorBoundary>
-    </SafeAreaProvider>
+      </View>
+    </SafeErrorBoundary>
   );
 }
 
@@ -369,6 +366,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bg,
+    paddingTop: Platform.OS === "android" ? (RNStatusBar.currentHeight ?? 24) : 0,
   },
   content: {
     flex: 1,

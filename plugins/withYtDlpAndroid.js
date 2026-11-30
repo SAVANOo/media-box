@@ -82,7 +82,7 @@ function withYtDlpDependencies(config) {
       contents = contents.replace(
         /android\s*\{/,
         (match) =>
-          `${match}\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }`
+          `${match}\n    externalNativeBuild {\n        cmake {\n            buildStagingDirectory = file("C:/Temp/vcxx-app")\n        }\n    }\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }`
       );
     }
 
@@ -97,9 +97,6 @@ function withShareIntentFilter(config) {
     if (!application || !Array.isArray(application.activity)) {
       return mod;
     }
-
-    application.$ = application.$ ?? {};
-    application.$["android:extractNativeLibs"] = "true";
 
     const mainActivity =
       application.activity.find(
