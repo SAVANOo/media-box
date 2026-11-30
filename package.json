@@ -32,7 +32,9 @@
     "web": "expo start --web",
     "lint": "oxlint src App.tsx index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "test:e2e:isolated": "node --test tests/e2e.isolated.test.mjs"
   },
   "private": true
 }
