@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from "react";
 import {
   ActivityIndicator,
   Image,
@@ -79,6 +86,7 @@ export function HomeScreen({
   const defaultExtractor = useMemo(() => new NativeMediaExtractor(), []);
   const extractor = externalExtractor ?? defaultExtractor;
 
+  const urlInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [urlInput, setUrlInput] = useState("");
   const [mode, setMode] = useState<DownloadMode>("video");
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
@@ -318,19 +326,12 @@ export function HomeScreen({
           <Text style={styles.label}>Cole o link do vídeo</Text>
           <View style={styles.inputRow}>
             <TextInput
-              style={[styles.input, styles.flex]}
+              ref={urlInputRef}
+              style={[styles.input, styles.flex, { minWidth: 0 }]}
               placeholder="https://www.tiktok.com/... ou youtube.com/..."
               placeholderTextColor={colors.muted}
               value={urlInput}
-              onChangeText={(nextText) => {
-                const isDirectPaste =
-                  nextText.length - urlInput.length > 10 &&
-                  validateMediaUrl(nextText).ok;
-                setUrlInput(nextText);
-                if (isDirectPaste) {
-                  Keyboard.dismiss();
-                }
-              }}
+              onChangeText={setUrlInput}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -341,6 +342,7 @@ export function HomeScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Colar link da área de transferência"
+              hitSlop={6}
               onPress={() => void handlePasteClipboard()}
               style={styles.iconActionBtn}
             >
@@ -350,9 +352,13 @@ export function HomeScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Limpar campo de link"
+              hitSlop={6}
               onPress={() => {
+                Keyboard.dismiss();
+                urlInputRef.current?.clear();
                 setUrlInput("");
                 setMediaInfo(null);
+                setSelectedFormatId(undefined);
                 setErrorMessage(null);
                 setStatusMessage(null);
                 setLastSavedUri(null);

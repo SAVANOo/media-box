@@ -7,7 +7,8 @@
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
 | MB-18 | P2 | Banner discreto de link detectado no clipboard ao abrir o app | Sugere colar link válido de TikTok/X/YouTube sem sobrescrever input sem clique |
-| MB-19 | P2 | Exportar/limpar logs sanitizados direto no modal de Diagnóstico | Botão de copiar/limpar logs na aba `Analytics` |
+| MB-19 | P2 | Exportar/limpar logs sanitizados direto no modal de Diagnóstico (Telemetria Fase 1) | Botão de copiar/limpar logs na aba `Analytics` |
+| MB-28 | P2 | Fila offline de telemetria sanitizada para servidor/túnel local (Telemetria Fase 2) | Tabela SQLite `telemetry_queue`, opt-in HTTPS (`Rule 4.3`), timeout `3s` e fallback silencioso offline (`Rule 4.5`) |
 
 ## Em Progresso
 

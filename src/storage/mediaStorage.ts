@@ -1,5 +1,13 @@
+import { NativeModules, Platform } from "react-native";
 import * as MediaLibrary from "expo-media-library";
 import type { DownloadMode } from "../domain/mediaTypes.ts";
+
+interface NativeMediaStoreModule {
+  saveToDownloads?: (
+    filePath: string,
+    mode: DownloadMode
+  ) => Promise<{ savedUri: string; displayPath: string }>;
+}
 
 export interface SavedMediaLocation {
   savedUri: string;
@@ -19,8 +27,22 @@ function extractFileName(filePath: string): string {
  */
 export async function saveMediaToDeviceLibrary(
   filePath: string,
-  _mode: DownloadMode
+  mode: DownloadMode
 ): Promise<SavedMediaLocation> {
+  if (Platform.OS === "android") {
+    const nativeModule = NativeModules.MediaBoxYtDlp as
+      | NativeMediaStoreModule
+      | undefined;
+    if (nativeModule?.saveToDownloads) {
+      const saved = await nativeModule.saveToDownloads(filePath, mode);
+      return {
+        savedUri: saved.savedUri,
+        albumName: "Download/MediaBox",
+        displayPath: saved.displayPath,
+      };
+    }
+  }
+
   const permission = await MediaLibrary.requestPermissionsAsync();
   if (!permission.granted) {
     throw new Error(

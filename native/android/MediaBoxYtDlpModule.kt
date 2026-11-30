@@ -3,8 +3,11 @@ package com.savano.mediabox
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import android.os.Build
 import com.facebook.react.bridge.Arguments
@@ -153,6 +156,52 @@ class MediaBoxYtDlpModule(
         }
     }
 
+    private fun applyPlatformOptions(
+        request: YoutubeDLRequest,
+        url: String,
+        tiktokHostname: String? = null
+    ) {
+        request.addOption("--no-playlist")
+        request.addOption("--no-warnings")
+        request.addOption("--force-ipv4")
+        request.addOption("--socket-timeout", "15")
+        request.addOption("--retries", "2")
+
+        if (detectPlatform(url) == "tiktok") {
+            request.addOption(
+                "--user-agent",
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            )
+            if (!tiktokHostname.isNullOrBlank()) {
+                request.addOption("--extractor-args", "tiktok:api_hostname=$tiktokHostname")
+            }
+        }
+    }
+
+    private fun fetchInfoWithFallback(url: String): Pair<com.yausername.youtubedl_android.mapper.VideoInfo, String?> {
+        if (detectPlatform(url) != "tiktok") {
+            val req = YoutubeDLRequest(url).apply { applyPlatformOptions(this, url) }
+            return YoutubeDL.getInstance().getInfo(req) to null
+        }
+
+        val hostnames: List<String?> = listOf(
+            "api22-normal-c-useast2a.tiktokv.com",
+            "api16-normal-c-useast1a.tiktokv.com",
+            null
+        )
+        var lastError: Exception? = null
+        for (hostname in hostnames) {
+            try {
+                val req = YoutubeDLRequest(url).apply { applyPlatformOptions(this, url, hostname) }
+                return YoutubeDL.getInstance().getInfo(req) to hostname
+            } catch (e: Exception) {
+                lastError = e
+                Log.w("MediaBoxYtDlp", "TikTok getInfo falhou (api_hostname=$hostname): ${e.message}")
+            }
+        }
+        throw lastError ?: IllegalStateException("Erro ao extrair mídia do TikTok.")
+    }
+
     private fun emitProgress(progress: Double, etaSeconds: Long, line: String?) {
         val params = Arguments.createMap().apply {
             putDouble("progress", progress.coerceIn(0.0, 100.0))
@@ -184,14 +233,7 @@ class MediaBoxYtDlpModule(
         executor.execute {
             try {
                 ensureInitialized()
-                val infoRequest = YoutubeDLRequest(url).apply {
-                    addOption("--no-playlist")
-                    addOption("--no-warnings")
-                    addOption("--force-ipv4")
-                    addOption("--socket-timeout", "15")
-                    addOption("--retries", "2")
-                }
-                val info = YoutubeDL.getInstance().getInfo(infoRequest)
+                val (info, _) = fetchInfoWithFallback(url)
                 val formatsArray = Arguments.createArray()
 
                 info.formats?.forEach { fmt ->
@@ -300,7 +342,7 @@ class MediaBoxYtDlpModule(
                     baseDir.mkdirs()
                 }
 
-                val info = YoutubeDL.getInstance().getInfo(url)
+                val (info, workingTikTokHost) = fetchInfoWithFallback(url)
                 val safeTitle = (info.title ?: "media-box")
                     .replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
                     .trim()
@@ -310,11 +352,7 @@ class MediaBoxYtDlpModule(
                 notifyDownloadProgress(notificationId, displayTitle, 0, indeterminate = false)
 
                 val request = YoutubeDLRequest(url).apply {
-                    addOption("--no-playlist")
-                    addOption("--no-warnings")
-                    addOption("--force-ipv4")
-                    addOption("--socket-timeout", "15")
-                    addOption("--retries", "2")
+                    applyPlatformOptions(this, url, workingTikTokHost)
                     addOption("-f", format)
                     addOption("-o", "${baseDir.absolutePath}/$safeTitle.%(ext)s")
 
@@ -430,6 +468,76 @@ class MediaBoxYtDlpModule(
             promise.resolve(null)
         } catch (e: Exception) {
             promise.resolve(null)
+        }
+    }
+
+    @ReactMethod
+    fun saveToDownloads(filePath: String, mode: String, promise: Promise) {
+        executor.execute {
+            try {
+                val cleanPath = filePath.removePrefix("file://")
+                val sourceFile = File(cleanPath)
+                if (!sourceFile.exists() || !sourceFile.isFile) {
+                    promise.reject("FILE_NOT_FOUND", "Arquivo temporário não encontrado.")
+                    return@execute
+                }
+
+                val mimeType = if (mode == "audio") {
+                    if (sourceFile.extension.equals("mp3", ignoreCase = true)) "audio/mpeg" else "audio/mp4"
+                } else {
+                    "video/mp4"
+                }
+
+                val fileName = sourceFile.name
+                val savedUri: String
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val resolver = reactApplicationContext.contentResolver
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/MediaBox")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+
+                    val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    val itemUri = resolver.insert(collection, values)
+                        ?: throw IllegalStateException("Não foi possível criar entrada no MediaStore.")
+
+                    resolver.openOutputStream(itemUri)?.use { outStream ->
+                        sourceFile.inputStream().use { inStream ->
+                            inStream.copyTo(outStream)
+                        }
+                    } ?: throw IllegalStateException("Não foi possível abrir stream de gravação.")
+
+                    val doneValues = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    resolver.update(itemUri, doneValues, null, null)
+                    savedUri = itemUri.toString()
+                } else {
+                    @Suppress("DEPRECATION")
+                    val downloadsDir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "MediaBox"
+                    )
+                    if (!downloadsDir.exists()) {
+                        downloadsDir.mkdirs()
+                    }
+                    val destFile = File(downloadsDir, fileName)
+                    sourceFile.copyTo(destFile, overwrite = true)
+                    savedUri = destFile.toURI().toString()
+                }
+
+                val result = Arguments.createMap().apply {
+                    putString("savedUri", savedUri)
+                    putString("displayPath", "Download/MediaBox/$fileName")
+                }
+                promise.resolve(result)
+            } catch (e: Exception) {
+                Log.e("MediaBoxYtDlp", "Erro ao salvar em Download/MediaBox", e)
+                promise.reject("SAVE_ERROR", e.message ?: "Erro ao salvar mídia em Downloads.")
+            }
         }
     }
 }
