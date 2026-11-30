@@ -218,7 +218,8 @@ export default function App() {
       errorsCount: loggerSummary.totalErrors + failedHistory,
       successCount: completedHistory,
     };
-  }, [history]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [history, activeTab]);
 
   const analyticsEvents = useMemo(
     () =>
