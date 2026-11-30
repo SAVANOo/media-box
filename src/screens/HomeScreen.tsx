@@ -191,13 +191,20 @@ export function HomeScreen({
   }, [mediaInfo, qualityOptions, selectedFormatId]);
 
   const handleDownload = useCallback(
-    async (retryRecord?: DownloadRecord) => {
-      const targetUrl = retryRecord?.url ?? mediaInfo?.url ?? urlInput;
+    async (retryRecord?: DownloadRecord, directMode = false) => {
+      Keyboard.dismiss();
+      const targetUrl =
+        retryRecord?.url ?? (directMode ? urlInput : (mediaInfo?.url ?? urlInput));
       const targetMode = retryRecord?.mode ?? mode;
       const validation = validateMediaUrl(targetUrl);
       if (!validation.ok) {
         setErrorMessage(validation.error);
         return;
+      }
+
+      if (directMode) {
+        setMediaInfo(null);
+        setSelectedFormatId(undefined);
       }
 
       setErrorMessage(null);
@@ -211,9 +218,9 @@ export function HomeScreen({
         status: "downloading",
       });
 
-      const activeOption = qualityOptions.find(
-        (opt) => opt.formatId === selectedFormatId
-      );
+      const activeOption = directMode
+        ? undefined
+        : qualityOptions.find((opt) => opt.formatId === selectedFormatId);
 
       let recordId = retryRecord?.id;
       if (historyRepo) {
@@ -221,12 +228,18 @@ export function HomeScreen({
           if (recordId === undefined) {
             const created = await historyRepo.recordDownload({
               url: validation.url,
-              platform: mediaInfo?.platform ?? validation.platform,
-              title: mediaInfo?.title ?? "Mídia",
+              platform:
+                (!directMode ? mediaInfo?.platform : undefined) ??
+                validation.platform,
+              title: (!directMode ? mediaInfo?.title : undefined) ?? "Mídia",
               mode: targetMode,
-              qualityLabel: activeOption?.tierLabel ?? null,
-              thumbnailUrl: mediaInfo?.thumbnailUrl ?? null,
-              durationSeconds: mediaInfo?.durationSeconds ?? null,
+              qualityLabel: directMode
+                ? "Melhor qualidade (direto)"
+                : (activeOption?.tierLabel ?? null),
+              thumbnailUrl: !directMode ? (mediaInfo?.thumbnailUrl ?? null) : null,
+              durationSeconds: !directMode
+                ? (mediaInfo?.durationSeconds ?? null)
+                : null,
               status: "downloading",
             });
             recordId = created.id;
@@ -243,7 +256,7 @@ export function HomeScreen({
         const result = await extractor.downloadMedia({
           url: validation.url,
           mode: targetMode,
-          formatId: retryRecord ? undefined : selectedFormatId,
+          formatId: retryRecord || directMode ? undefined : selectedFormatId,
           onProgress: (prog: DownloadProgress) => {
             setProgress(prog);
           },
@@ -425,29 +438,87 @@ export function HomeScreen({
             </Pressable>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Buscar informações da mídia"
-            disabled={loadingInfo || downloading}
-            onPress={() => void handleFetchInfo()}
-            style={[
-              styles.primaryBtn,
-              (loadingInfo || downloading) && styles.btnDisabled,
-            ]}
-          >
-            {loadingInfo ? (
-              <ActivityIndicator color={colors.primaryText} />
-            ) : (
-              <View style={styles.btnContent}>
-                <Ionicons
-                  name="search-outline"
-                  size={18}
-                  color={colors.primaryText}
+          <View style={styles.actionButtonsRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buscar informações da mídia"
+              disabled={loadingInfo || downloading}
+              onPress={() => void handleFetchInfo()}
+              style={[
+                styles.primaryBtn,
+                styles.flex,
+                (loadingInfo || downloading) && styles.btnDisabled,
+              ]}
+            >
+              {loadingInfo ? (
+                <ActivityIndicator color={colors.primaryText} />
+              ) : (
+                <View style={styles.btnContent}>
+                  <Ionicons
+                    name="search-outline"
+                    size={18}
+                    color={colors.primaryText}
+                  />
+                  <Text style={styles.primaryBtnText}>Buscar mídia</Text>
+                </View>
+              )}
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Baixar direto na melhor qualidade"
+              disabled={loadingInfo || downloading}
+              onPress={() => void handleDownload(undefined, true)}
+              style={[
+                styles.directBtn,
+                (loadingInfo || downloading) && styles.btnDisabled,
+              ]}
+            >
+              <Ionicons name="flash-outline" size={18} color={colors.primary} />
+              <Text style={styles.directBtnText}>Direto</Text>
+            </Pressable>
+          </View>
+
+          {!mediaInfo && downloading && progress ? (
+            <View style={styles.progressSection}>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${Math.min(100, Math.max(4, progress.progress))}%`,
+                    },
+                  ]}
                 />
-                <Text style={styles.primaryBtnText}>Buscar mídia</Text>
               </View>
-            )}
-          </Pressable>
+              {progress.speedText ? (
+                <Text style={styles.progressMeta} numberOfLines={1}>
+                  {progress.speedText}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar download em andamento"
+                onPress={() => {
+                  void extractor.cancelActiveDownload().then((cancelled) => {
+                    if (cancelled) {
+                      setErrorMessage("Download cancelado.");
+                      updateDownloading(false);
+                      setProgress(null);
+                    }
+                  });
+                }}
+                style={styles.cancelBtn}
+              >
+                <Ionicons
+                  name="stop-circle-outline"
+                  size={16}
+                  color={colors.dangerText}
+                />
+                <Text style={styles.cancelBtnText}>Cancelar download</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {errorMessage ? (
@@ -728,6 +799,28 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: "center",
     justifyContent: "center",
+  },
+  actionButtonsRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "stretch",
+  },
+  directBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.chipActiveBg,
+  },
+  directBtnText: {
+    color: colors.chipActiveText,
+    fontFamily: fonts.bodyBold,
+    fontSize: 14,
   },
   btnContent: {
     flexDirection: "row",

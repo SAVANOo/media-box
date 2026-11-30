@@ -45,6 +45,7 @@ export interface AppLogger {
   getEvents(): LogEntry[];
   clear(): void;
   getAnalyticsSummary(): AnalyticsSummary;
+  subscribe(listener: (entry: LogEntry) => void): () => void;
 }
 
 const STACK_TRACE_LINE_REGEX = /\r?\n\s*at\s+[^\r\n]*/g;
@@ -107,6 +108,7 @@ function normalizeMaxEntries(maxEntries?: number): number {
 export function createAppLogger(maxEntries = MAX_LOG_ENTRIES): AppLogger {
   const capacity = normalizeMaxEntries(maxEntries);
   const buffer: LogEntry[] = [];
+  const listeners = new Set<(entry: LogEntry) => void>();
   let sequence = 0;
 
   function appendEntry(entry: LogEntry): LogEntry {
@@ -114,6 +116,13 @@ export function createAppLogger(maxEntries = MAX_LOG_ENTRIES): AppLogger {
       buffer.shift();
     }
     buffer.push(entry);
+    for (const listener of listeners) {
+      try {
+        listener(entry);
+      } catch {
+        // Listener não deve quebrar o logger
+      }
+    }
     return entry;
   }
 
@@ -194,6 +203,13 @@ export function createAppLogger(maxEntries = MAX_LOG_ENTRIES): AppLogger {
       }
 
       return summary;
+    },
+
+    subscribe(listener: (entry: LogEntry) => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

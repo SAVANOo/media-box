@@ -3,7 +3,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -40,6 +42,14 @@ interface AnalyticsTabProps {
   onUpdateYtDlp: () => void;
   onCopyDiagnostics?: () => void;
   onClearLogs?: () => void;
+  telemetryEnabled?: boolean;
+  telemetryEndpoint?: string;
+  telemetryPendingCount?: number;
+  syncingTelemetry?: boolean;
+  telemetryStatusMessage?: string | null;
+  onToggleTelemetry?: (enabled: boolean) => void;
+  onChangeTelemetryEndpoint?: (url: string) => void;
+  onSyncTelemetry?: () => void;
 }
 
 const SERVICES: { id: MediaPlatform; label: string }[] = [
@@ -101,6 +111,14 @@ export function AnalyticsTab({
   onUpdateYtDlp,
   onCopyDiagnostics,
   onClearLogs,
+  telemetryEnabled = false,
+  telemetryEndpoint = "",
+  telemetryPendingCount = 0,
+  syncingTelemetry = false,
+  telemetryStatusMessage = null,
+  onToggleTelemetry,
+  onChangeTelemetryEndpoint,
+  onSyncTelemetry,
 }: AnalyticsTabProps) {
   return (
     <ScrollView
@@ -255,6 +273,70 @@ export function AnalyticsTab({
           ))
         )}
       </View>
+
+      {onToggleTelemetry ? (
+        <View style={styles.card}>
+          <View style={styles.eventsHeader}>
+            <View style={styles.flex}>
+              <Text style={styles.sectionTitle}>Telemetria remota (opt-in)</Text>
+              <Text style={styles.emptyText}>
+                Envia apenas eventos sanitizados via HTTPS quando seu receptor
+                estiver ligado.
+              </Text>
+            </View>
+            <Switch
+              value={telemetryEnabled}
+              onValueChange={onToggleTelemetry}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={colors.text}
+            />
+          </View>
+
+          {telemetryEnabled ? (
+            <>
+              <TextInput
+                style={styles.endpointInput}
+                placeholder="https://seu-tunel.trycloudflare.com/telemetry"
+                placeholderTextColor={colors.muted}
+                value={telemetryEndpoint}
+                onChangeText={onChangeTelemetryEndpoint}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+              />
+              <View style={styles.eventsHeader}>
+                <Text style={styles.eventMeta}>
+                  Fila offline: {telemetryPendingCount} pendente(s)
+                </Text>
+                {onSyncTelemetry ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Sincronizar fila de telemetria"
+                    disabled={syncingTelemetry}
+                    onPress={onSyncTelemetry}
+                    style={[
+                      styles.smallActionBtn,
+                      syncingTelemetry && styles.btnDisabled,
+                    ]}
+                  >
+                    <Ionicons
+                      name="cloud-upload-outline"
+                      size={14}
+                      color={colors.primary}
+                    />
+                    <Text style={styles.smallActionText}>
+                      {syncingTelemetry ? "Enviando..." : "Sincronizar"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {telemetryStatusMessage ? (
+                <Text style={styles.eventMeta}>{telemetryStatusMessage}</Text>
+              ) : null}
+            </>
+          ) : null}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -451,5 +533,16 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
+  },
+  endpointInput: {
+    backgroundColor: colors.inputBg,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.text,
+    fontFamily: fonts.mono,
+    fontSize: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
 });

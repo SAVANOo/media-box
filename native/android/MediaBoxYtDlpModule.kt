@@ -136,9 +136,12 @@ class MediaBoxYtDlpModule(
     @Synchronized
     private fun ensureInitialized() {
         if (initialized.compareAndSet(false, true)) {
+            val startNs = System.nanoTime()
             try {
                 YoutubeDL.getInstance().init(reactApplicationContext)
                 FFmpeg.getInstance().init(reactApplicationContext)
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                Log.i("MediaBoxPerf", "phase=ensureInitialized durationMs=$elapsedMs")
             } catch (e: Exception) {
                 initialized.set(false)
                 Log.e("MediaBoxYtDlp", "Falha ao inicializar YoutubeDL/FFmpeg", e)
@@ -232,9 +235,12 @@ class MediaBoxYtDlpModule(
         }
 
         executor.execute {
+            val startNs = System.nanoTime()
             try {
                 ensureInitialized()
                 val (info, _) = fetchInfoWithFallback(url)
+                val infoElapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                Log.i("MediaBoxPerf", "phase=getMediaInfo platform=${detectPlatform(url)} durationMs=$infoElapsedMs")
                 val formatsArray = Arguments.createArray()
 
                 info.formats?.forEach { fmt ->

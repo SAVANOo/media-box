@@ -39,12 +39,21 @@ import {
   mapExtractorError,
 } from "./src/services/mediaExtractor.ts";
 import { appLogger } from "./src/observability/logger.ts";
+import {
+  sendTelemetryBatch,
+  toSanitizedTelemetryPayload,
+  validateTelemetryEndpoint,
+} from "./src/observability/telemetryClient.ts";
 import { platformCircuitBreaker } from "./src/services/circuitBreaker.ts";
 import {
   openAppHistoryDb,
   type DownloadRecord,
   type HistoryRepository,
 } from "./src/storage/historyDb.ts";
+import {
+  openAppTelemetryQueue,
+  type TelemetryQueueRepository,
+} from "./src/storage/telemetryQueue.ts";
 import { deleteMediaFile, openSavedMedia } from "./src/storage/mediaStorage.ts";
 import { colors, fonts, radii } from "./src/theme/tokens.ts";
 
@@ -103,6 +112,15 @@ export default function App() {
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [logsRevision, setLogsRevision] = useState(0);
+  const [telemetryQueue, setTelemetryQueue] =
+    useState<TelemetryQueueRepository | null>(null);
+  const [telemetryEnabled, setTelemetryEnabled] = useState(false);
+  const [telemetryEndpoint, setTelemetryEndpoint] = useState("");
+  const [telemetryPendingCount, setTelemetryPendingCount] = useState(0);
+  const [syncingTelemetry, setSyncingTelemetry] = useState(false);
+  const [telemetryStatusMessage, setTelemetryStatusMessage] = useState<
+    string | null
+  >(null);
   const [dialogState, setDialogState] = useState<{
     visible: boolean;
     title: string;
@@ -182,6 +200,107 @@ export default function App() {
       mounted = false;
     };
   }, []);
+
+  const syncTelemetryQueue = useCallback(
+    async (
+      queueRepo: TelemetryQueueRepository | null,
+      endpoint: string,
+      enabled: boolean,
+      interactive = false
+    ) => {
+      if (!queueRepo || !enabled) {
+        return;
+      }
+      const urlCheck = validateTelemetryEndpoint(endpoint);
+      if (!urlCheck.ok) {
+        if (interactive) {
+          setTelemetryStatusMessage(urlCheck.error);
+        }
+        return;
+      }
+      setSyncingTelemetry(true);
+      try {
+        const pending = await queueRepo.listPending(25);
+        if (pending.length === 0) {
+          setTelemetryPendingCount(0);
+          if (interactive) {
+            setTelemetryStatusMessage("Nenhum evento pendente na fila.");
+          }
+          return;
+        }
+        const ids = pending.map((item) => item.eventId);
+        const result = await sendTelemetryBatch(
+          urlCheck.url,
+          pending.map((item) => item.payload)
+        );
+        if (result.ok) {
+          await queueRepo.markSent(ids);
+          if (interactive) {
+            setTelemetryStatusMessage(
+              `${result.sentCount} evento(s) enviado(s) com sucesso.`
+            );
+          }
+        } else {
+          await queueRepo.markFailed(ids);
+          if (interactive) {
+            setTelemetryStatusMessage(
+              `Mantido na fila offline (${result.reason}).`
+            );
+          }
+        }
+        setTelemetryPendingCount(await queueRepo.countPending());
+      } finally {
+        setSyncingTelemetry(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    void openAppTelemetryQueue()
+      .then(async (queue) => {
+        if (!mounted) {
+          return;
+        }
+        setTelemetryQueue(queue);
+        const enabledVal = (await queue.getSetting("telemetry_enabled")) === "1";
+        const endpointVal =
+          (await queue.getSetting("telemetry_endpoint")) ?? "";
+        const pendingCount = await queue.countPending();
+        if (!mounted) {
+          return;
+        }
+        setTelemetryEnabled(enabledVal);
+        setTelemetryEndpoint(endpointVal);
+        setTelemetryPendingCount(pendingCount);
+        if (enabledVal && endpointVal) {
+          void syncTelemetryQueue(queue, endpointVal, true, false);
+        }
+      })
+      .catch(() => {
+        // Fila offline opcional
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [syncTelemetryQueue]);
+
+  useEffect(() => {
+    if (!telemetryQueue || !telemetryEnabled) {
+      return;
+    }
+    return appLogger.subscribe((entry) => {
+      const payload = toSanitizedTelemetryPayload(entry, "0.3.0");
+      void telemetryQueue
+        .enqueue(payload)
+        .then(() => telemetryQueue.countPending())
+        .then((count) => setTelemetryPendingCount(count))
+        .catch(() => {
+          // Ignora falha silenciosa na fila local
+        });
+    });
+  }, [telemetryEnabled, telemetryQueue]);
 
   const handleClearHistory = useCallback(async () => {
     if (!historyRepo) {
@@ -405,6 +524,39 @@ export default function App() {
                   onUpdateYtDlp={() => void handleUpdateYtDlp()}
                   onCopyDiagnostics={() => void handleCopyDiagnostics()}
                   onClearLogs={handleClearLogs}
+                  telemetryEnabled={telemetryEnabled}
+                  telemetryEndpoint={telemetryEndpoint}
+                  telemetryPendingCount={telemetryPendingCount}
+                  syncingTelemetry={syncingTelemetry}
+                  telemetryStatusMessage={telemetryStatusMessage}
+                  onToggleTelemetry={(enabled) => {
+                    setTelemetryEnabled(enabled);
+                    setTelemetryStatusMessage(null);
+                    if (telemetryQueue) {
+                      void telemetryQueue.setSetting(
+                        "telemetry_enabled",
+                        enabled ? "1" : "0"
+                      );
+                    }
+                  }}
+                  onChangeTelemetryEndpoint={(nextUrl) => {
+                    setTelemetryEndpoint(nextUrl);
+                    setTelemetryStatusMessage(null);
+                    if (telemetryQueue) {
+                      void telemetryQueue.setSetting(
+                        "telemetry_endpoint",
+                        nextUrl.trim()
+                      );
+                    }
+                  }}
+                  onSyncTelemetry={() =>
+                    void syncTelemetryQueue(
+                      telemetryQueue,
+                      telemetryEndpoint,
+                      telemetryEnabled,
+                      true
+                    )
+                  }
                 />
               </View>
             ) : null}
