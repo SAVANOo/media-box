@@ -8,7 +8,6 @@
 | :--- | :--- | :--- | :--- |
 | MB-18 | P2 | Banner discreto de link detectado no clipboard ao abrir o app | Sugere colar link válido de TikTok/X/YouTube sem sobrescrever input sem clique |
 | MB-19 | P2 | Exportar/limpar logs sanitizados direto no modal de Diagnóstico | Botão de copiar/limpar logs na aba `Analytics` |
-| MB-11 | P2 | Publicar primeira release v0.1.0 via `gh release` e cadastrar na Savano Store (`Rule 2.2`–`Rule 2.3`) | Configurar `../media-box-keys/keystore.properties` + `release.keystore`, rodar `scripts/build-mobile-release.ps1` e publicar na Savano Store quando decidir abrir o repositório (`Rule 3.11`) |
 
 ## Em Progresso
 
@@ -31,6 +30,7 @@
 | MB-08 | P1 | Adicionar suporte a compartilhamento direto do Android ("Compartilhar para Media Box") via Intent Filter | `ACTION_SEND` (`text/plain`) no `withYtDlpAndroid.js`, `getSharedText` em Kotlin e `src/hooks/useShareIntent.ts` |
 | MB-09 | P1 | Configurar pipeline de build APK release Windows (`Rule 1.3`) + `scripts/build-mobile-release.ps1` + `release-manifest.json` | `scripts/build-mobile-release.ps1` e `withYtDlpAndroid.js` validados com `expo prebuild` + Gradle |
 | MB-10 | P2 | Criar CI no GitHub Actions (`oxlint`, `tsc`, `node --test`) com `permissions: contents: read` (`Rule 3.6`) | `.github/workflows/ci.yml` criado com `permissions: contents: read` |
+| MB-11 | P2 | Publicar primeira release v0.1.0 via `gh release` e cadastrar na Savano Store (`Rule 2.2`–`Rule 2.3`) | Repositório público, keystore externa em `../media-box-keys/`, APK `v0.1.0` assinado (`apksigner`), release publicada e `savano-store/catalog/catalog.json` atualizado |
 | MB-12 | P0 | Implementar logger estruturado privado diferenciando `error` vs `experience` | `src/observability/logger.ts` integrado ao `NativeMediaExtractor`, `SafeErrorBoundary` e `AnalyticsTab` (6 testes passando) |
 | MB-13 | P0 | Implementar Circuit Breaker por plataforma (`tiktok`, `twitter`, `youtube`) | `src/services/circuitBreaker.ts` integrado ao `NativeMediaExtractor` e `AnalyticsTab` (6 testes passando) |
 | MB-14 | P0 | Criar script `doctor` somente-leitura e healthcheck interno | `npm run doctor` (`10 OK, 0 WARN, 0 FAIL`) + `src/services/healthcheck.ts` (3 testes passando) |
