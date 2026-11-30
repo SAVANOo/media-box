@@ -32,3 +32,13 @@ Construir um aplicativo mobile Android (ecossistema Savano, distribuído via Sav
 | Tamanho e complexidade de build nativo Android no Windows (`Rule 1.3`) | Médio | Configurar `android.overridePathCheck=true`, `JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF-8` e `buildStagingDirectory` fora de paths longos |
 | Falha de muxing áudio+vídeo em streams adaptativos (YouTube 1080p+) | Médio | Usar `FFmpeg` (backend) ou `MediaExtractor`/`MediaMuxer` nativo no Android |
 | Vazamento de stack trace ou erro cru na UI (`Rule 4.6`) | Baixo | Mapear erros para mensagens amigáveis em PT-BR e usar `SafeErrorBoundary` |
+
+## 5. Auditoria de Lacunas & Evolução (Fase 2)
+Mapeamento pós-MVP para elevar confiabilidade, observabilidade, testes e experiência de uso:
+
+- **Testes atuais vs. E2E:** hoje existem 18 testes unitários (`node --test`), mas ainda falta uma suíte **E2E isolada** (`test:e2e:isolated` — `Rule 5.2`) exercitando o fluxo ponta a ponta (`URL -> CircuitBreaker -> Extrator -> SQLite isolado -> Logger`) e testes de `mediaStorage`.
+- **Healthcheck & `doctor` (`Rule 5.2`):** criar `scripts/doctor.mjs` (estritamente **somente leitura**) para checar ambiente dev (`Node`, `oxlint`, `tsc`, `Java`, `ANDROID_HOME`, `app.json`) e `getHealthStatus()` no app (`yt-dlp`, `FFmpeg`, permissão de galeria, SQLite).
+- **Circuit Breaker por plataforma:** isolar falhas por provedor (`tiktok`, `twitter`, `youtube`) em `src/services/circuitBreaker.ts` (`closed` / `open` / `half-open`) com cooldown configurável para evitar falhas em cascata.
+- **Observabilidade (Erro vs. Experiência):** substituir comentários stub no `SafeErrorBoundary` e descartes em `mapExtractorError` por um logger estruturado privado (`src/observability/logger.ts`), separando eventos de `experience` (fluxo normal do usuário) de `error` (falha técnica sanitizada, sem PII/stack trace na UI).
+- **Identidade visual & Atalho Desktop:** criar logo/ícone oficial do Media Box (`.png` + `.ico`) e scripts `scripts/install-desktop-shortcut.ps1` + `scripts/launch-media-box.ps1` seguindo o padrão do `savano-store`.
+- **UX de Download:** suporte a MP3 além de M4A, botão "Abrir/Compartilhar" após baixar, detecção opcional de link no clipboard ao focar o app e modal de diagnóstico local ("Saúde do App").
