@@ -563,6 +563,27 @@ export function HomeScreen({
                     {progress.speedText}
                   </Text>
                 ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancelar download em andamento"
+                  onPress={() => {
+                    void extractor.cancelActiveDownload().then((cancelled) => {
+                      if (cancelled) {
+                        setErrorMessage("Download cancelado.");
+                        updateDownloading(false);
+                        setProgress(null);
+                      }
+                    });
+                  }}
+                  style={styles.cancelBtn}
+                >
+                  <Ionicons
+                    name="stop-circle-outline"
+                    size={16}
+                    color={colors.danger}
+                  />
+                  <Text style={styles.cancelBtnText}>Cancelar download</Text>
+                </Pressable>
               </View>
             ) : null}
           </View>
@@ -811,6 +832,22 @@ const styles = StyleSheet.create({
   progressFill: {
     height: "100%",
     backgroundColor: colors.primary,
+  },
+  cancelBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: "rgba(239, 68, 68, 0.35)",
+    backgroundColor: "rgba(239, 68, 68, 0.08)",
+  },
+  cancelBtnText: {
+    color: colors.danger,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
   },
   progressMeta: {
     color: colors.muted,
