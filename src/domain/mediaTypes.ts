@@ -46,6 +46,7 @@ export const DownloadResultSchema = z.strictObject({
   mode: DownloadModeSchema,
   fileSizeBytes: z.number().finite().nonnegative().nullable().optional(),
   title: z.string().min(1),
+  thumbnailUrl: z.string().url().nullable().optional(),
 });
 export type DownloadResult = z.infer<typeof DownloadResultSchema>;
 

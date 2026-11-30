@@ -25,6 +25,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONObject
 
 class MediaBoxYtDlpModule(
     reactContext: ReactApplicationContext
@@ -390,6 +391,7 @@ class MediaBoxYtDlpModule(
                     val request = YoutubeDLRequest(url).apply {
                         applyPlatformOptions(this, url, hostCandidate)
                         addOption("--concurrent-fragments", "4")
+                        addOption("--write-info-json")
                         addOption("-f", format)
                         addOption("-o", "${baseDir.absolutePath}/$safeTitle.%(ext)s")
 
@@ -424,9 +426,33 @@ class MediaBoxYtDlpModule(
                     throw lastExecuteError ?: IllegalStateException("Falha ao baixar mídia.")
                 }
 
+                val infoJsonFile = baseDir
+                    .listFiles()
+                    ?.firstOrNull { it.isFile && it.name.startsWith(safeTitle) && it.name.endsWith(".info.json") }
+
+                var finalTitle = resolvedTitle.ifBlank { safeTitle }
+                var thumbnailUrl: String? = null
+                if (infoJsonFile != null) {
+                    try {
+                        val json = JSONObject(infoJsonFile.readText())
+                        val jsonTitle = json.optString("title", "").trim()
+                        if (jsonTitle.isNotBlank()) {
+                            finalTitle = jsonTitle
+                        }
+                        val jsonThumb = json.optString("thumbnail", "").trim()
+                        if (jsonThumb.startsWith("https://")) {
+                            thumbnailUrl = jsonThumb
+                        }
+                    } catch (_: Exception) {
+                        // Ignora erro de parse no info.json
+                    } finally {
+                        infoJsonFile.delete()
+                    }
+                }
+
                 val downloadedFile = baseDir
                     .listFiles()
-                    ?.filter { it.isFile && it.name.startsWith(safeTitle) }
+                    ?.filter { it.isFile && it.name.startsWith(safeTitle) && !it.name.endsWith(".info.json") }
                     ?.maxByOrNull { it.lastModified() }
                     ?: throw IllegalStateException("Arquivo baixado não encontrado.")
 
@@ -446,7 +472,12 @@ class MediaBoxYtDlpModule(
                     putString("mimeType", mimeType)
                     putString("mode", mode)
                     putDouble("fileSizeBytes", downloadedFile.length().toDouble())
-                    putString("title", resolvedTitle.ifBlank { safeTitle })
+                    putString("title", finalTitle)
+                    if (thumbnailUrl != null) {
+                        putString("thumbnailUrl", thumbnailUrl)
+                    } else {
+                        putNull("thumbnailUrl")
+                    }
                 }
 
                 notifyDownloadFinished(notificationId, displayTitle, success = true)

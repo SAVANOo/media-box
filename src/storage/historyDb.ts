@@ -78,6 +78,8 @@ export interface UpdateDownloadStatusDetails {
   fileUri?: string | null;
   errorMessage?: string | null;
   qualityLabel?: string | null;
+  title?: string | null;
+  thumbnailUrl?: string | null;
   updatedAt?: string;
 }
 
@@ -161,6 +163,8 @@ SET
   fileUri = ?,
   errorMessage = ?,
   qualityLabel = ?,
+  title = ?,
+  thumbnailUrl = ?,
   updatedAt = ?
 WHERE id = ?;
 `;
@@ -334,12 +338,22 @@ export function createHistoryRepository(db: SqlExecutor): HistoryRepository {
           : status === "completed"
             ? null
             : existing.errorMessage;
+      const nextTitle =
+        details?.title !== undefined && details.title !== null && details.title.trim().length > 0
+          ? details.title.trim()
+          : existing.title;
+      const nextThumbnailUrl =
+        details?.thumbnailUrl !== undefined
+          ? details.thumbnailUrl
+          : (existing.thumbnailUrl ?? null);
 
       await db.runAsync(UPDATE_DOWNLOAD_STATUS_SQL, [
         status,
         nextFileUri,
         nextErrorMessage,
         nextQualityLabel,
+        nextTitle,
+        nextThumbnailUrl,
         updatedAt,
         id,
       ]);

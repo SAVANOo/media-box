@@ -27,7 +27,7 @@ interface DownloadsTabProps {
   loading?: boolean;
   downloading?: boolean;
   onRetry: (record: DownloadRecord) => void;
-  onClear: () => void;
+  onDeleteMany: (records: DownloadRecord[], deleteFiles: boolean) => void;
   onDeleteItem: (record: DownloadRecord, deleteFile: boolean) => void;
   onShare: (fileUri: string) => void;
 }
@@ -73,12 +73,16 @@ export function DownloadsTab({
   loading = false,
   downloading = false,
   onRetry,
-  onClear,
+  onDeleteMany,
   onDeleteItem,
   onShare,
 }: DownloadsTabProps) {
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [deleteTarget, setDeleteTarget] = useState<DownloadRecord | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [deleteBatch, setDeleteBatch] = useState<{
+    records: DownloadRecord[];
+    label: string;
+  } | null>(null);
 
   const filteredHistory = useMemo(() => {
     switch (filter) {
@@ -95,21 +99,81 @@ export function DownloadsTab({
     }
   }, [filter, history]);
 
+  const selectionMode = selectedIds.length > 0;
+  const activeFilterLabel =
+    FILTER_OPTIONS.find((opt) => opt.key === filter)?.label ?? "Todos";
+
+  const toggleSelection = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
   const listHeader = (
     <View style={styles.headerBlock}>
       <View style={styles.headerRow}>
         <View style={styles.flex}>
           <Text style={styles.title}>Seus downloads</Text>
           <Text style={styles.subtitle}>
-            {history.length}{" "}
-            {history.length === 1 ? "item salvo" : "itens salvos"} em Download/MediaBox
+            {selectionMode
+              ? `${selectedIds.length} selecionado(s)`
+              : `${filteredHistory.length} ${
+                  filteredHistory.length === 1 ? "item" : "itens"
+                } (${activeFilterLabel})`}
           </Text>
         </View>
-        {history.length > 0 ? (
+        {selectionMode ? (
+          <View style={styles.selectionActionsRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Selecionar todos do filtro"
+              onPress={() =>
+                setSelectedIds(filteredHistory.map((item) => item.id))
+              }
+              style={styles.smallHeaderBtn}
+            >
+              <Text style={styles.smallHeaderBtnText}>Todos</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar seleção"
+              onPress={() => setSelectedIds([])}
+              style={styles.smallHeaderBtn}
+            >
+              <Text style={styles.smallHeaderBtnText}>Sair</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Excluir selecionados"
+              onPress={() => {
+                const chosen = filteredHistory.filter((item) =>
+                  selectedIds.includes(item.id)
+                );
+                if (chosen.length > 0) {
+                  setDeleteBatch({
+                    records: chosen,
+                    label: `${chosen.length} selecionado(s)`,
+                  });
+                }
+              }}
+              style={styles.clearBtn}
+            >
+              <Ionicons name="trash-outline" size={16} color={colors.danger} />
+            </Pressable>
+          </View>
+        ) : filteredHistory.length > 0 ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Limpar histórico de downloads"
-            onPress={onClear}
+            accessibilityLabel="Limpar downloads do filtro atual"
+            onPress={() =>
+              setDeleteBatch({
+                records: filteredHistory,
+                label:
+                  filter === "all"
+                    ? `todos os ${filteredHistory.length} itens`
+                    : `os ${filteredHistory.length} itens de ${activeFilterLabel}`,
+              })
+            }
             style={styles.clearBtn}
           >
             <Ionicons name="trash-outline" size={16} color={colors.danger} />
@@ -126,7 +190,10 @@ export function DownloadsTab({
               key={opt.key}
               accessibilityRole="button"
               accessibilityLabel={`Filtrar por ${opt.label}`}
-              onPress={() => setFilter(opt.key)}
+              onPress={() => {
+                setFilter(opt.key);
+                setSelectedIds([]);
+              }}
               style={[styles.filterChip, active && styles.filterChipActive]}
             >
               <Text
@@ -153,21 +220,42 @@ export function DownloadsTab({
     );
   }
 
-  const deleteDialogActions: ConfirmDialogAction[] = deleteTarget
+  const batchHasFiles = Boolean(
+    deleteBatch?.records.some((item) => Boolean(item.fileUri))
+  );
+
+  const deleteDialogActions: ConfirmDialogAction[] = deleteBatch
     ? [
-        ...(deleteTarget.fileUri
+        ...(batchHasFiles
           ? [
               {
-                label: "Lista e arquivo",
+                label:
+                  deleteBatch.records.length === 1
+                    ? "Lista e arquivo"
+                    : "Lista e arquivos",
                 variant: "danger" as const,
-                onPress: () => onDeleteItem(deleteTarget, true),
+                onPress: () => {
+                  if (deleteBatch.records.length === 1) {
+                    onDeleteItem(deleteBatch.records[0]!, true);
+                  } else {
+                    onDeleteMany(deleteBatch.records, true);
+                  }
+                  setSelectedIds([]);
+                },
               },
             ]
           : []),
         {
           label: "Apenas da lista",
           variant: "primary",
-          onPress: () => onDeleteItem(deleteTarget, false),
+          onPress: () => {
+            if (deleteBatch.records.length === 1) {
+              onDeleteItem(deleteBatch.records[0]!, false);
+            } else {
+              onDeleteMany(deleteBatch.records, false);
+            }
+            setSelectedIds([]);
+          },
         },
         {
           label: "Cancelar",
@@ -212,8 +300,16 @@ export function DownloadsTab({
         const canRetry =
           display.status === "failed" || display.status === "pending_retry";
 
+        const isSelected = selectedIds.includes(record.id);
+
         return (
-          <View style={styles.itemCard}>
+          <Pressable
+            onLongPress={() => toggleSelection(record.id)}
+            onPress={
+              selectionMode ? () => toggleSelection(record.id) : undefined
+            }
+            style={[styles.itemCard, isSelected && styles.itemCardSelected]}
+          >
             <View style={styles.itemHeader}>
               {display.thumbnailUrl ? (
                 <Image
@@ -303,7 +399,12 @@ export function DownloadsTab({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Excluir ${display.title}`}
-                onPress={() => setDeleteTarget(record)}
+                onPress={() =>
+                  setDeleteBatch({
+                    records: [record],
+                    label: display.title,
+                  })
+                }
                 style={styles.deleteItemBtn}
               >
                 <Ionicons
@@ -313,21 +414,25 @@ export function DownloadsTab({
                 />
               </Pressable>
             </View>
-          </View>
+          </Pressable>
         );
       }}
     />
 
       <ConfirmDialog
-        visible={deleteTarget !== null}
-        title="Excluir download"
+        visible={deleteBatch !== null}
+        title={
+          deleteBatch && deleteBatch.records.length > 1
+            ? `Excluir ${deleteBatch.label}`
+            : "Excluir download"
+        }
         message={
-          deleteTarget?.fileUri
-            ? "Deseja remover apenas do histórico ou apagar também o arquivo salvo no aparelho?"
-            : "Deseja remover este item do histórico?"
+          batchHasFiles
+            ? "Deseja remover apenas da lista ou apagar também os arquivos salvos no aparelho?"
+            : "Deseja remover da lista de histórico?"
         }
         actions={deleteDialogActions}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => setDeleteBatch(null)}
       />
     </View>
   );
@@ -541,5 +646,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     alignItems: "center",
     justifyContent: "center",
+  },
+  itemCardSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.chipActiveBg,
+  },
+  selectionActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  smallHeaderBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  smallHeaderBtnText: {
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
   },
 });

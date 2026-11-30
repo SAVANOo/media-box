@@ -163,11 +163,10 @@ export function HomeScreen({
         return;
       }
       setUrlInput(text.trim());
-      await handleFetchInfo(text);
     } catch {
       setErrorMessage("Não foi possível ler a área de transferência.");
     }
-  }, [handleFetchInfo]);
+  }, []);
 
   const qualityOptions: QualityOption[] = useMemo(() => {
     if (!mediaInfo) {
@@ -271,6 +270,8 @@ export function HomeScreen({
           await historyRepo.updateStatus(recordId, "completed", {
             fileUri: saved.savedUri,
             errorMessage: null,
+            title: result.title,
+            thumbnailUrl: result.thumbnailUrl ?? undefined,
           });
           await onHistoryUpdated?.();
         }
@@ -467,11 +468,11 @@ export function HomeScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Baixar direto na melhor qualidade"
-              disabled={loadingInfo || downloading}
+              disabled={downloading}
               onPress={() => void handleDownload(undefined, true)}
               style={[
                 styles.directBtn,
-                (loadingInfo || downloading) && styles.btnDisabled,
+                downloading && styles.btnDisabled,
               ]}
             >
               <Ionicons name="flash-outline" size={18} color={colors.primary} />

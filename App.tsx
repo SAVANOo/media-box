@@ -341,13 +341,22 @@ export default function App() {
     };
   }, [showDialog, syncTelemetryQueue, telemetryQueue]);
 
-  const handleClearHistory = useCallback(async () => {
-    if (!historyRepo) {
-      return;
-    }
-    await historyRepo.clearHistory();
-    await refreshHistory(historyRepo);
-  }, [historyRepo, refreshHistory]);
+  const handleDeleteManyDownloads = useCallback(
+    async (records: DownloadRecord[], deleteFiles: boolean) => {
+      for (const record of records) {
+        if (deleteFiles && record.fileUri) {
+          await deleteMediaFile(record.fileUri);
+        }
+        if (historyRepo) {
+          await historyRepo.deleteDownload(record.id);
+        }
+      }
+      if (historyRepo) {
+        await refreshHistory(historyRepo);
+      }
+    },
+    [historyRepo, refreshHistory]
+  );
 
   const handleDeleteDownloadItem = useCallback(
     async (record: DownloadRecord, deleteFile: boolean) => {
@@ -541,7 +550,9 @@ export default function App() {
                   loading={tabLoading}
                   downloading={downloading}
                   onRetry={handleRetryDownload}
-                  onClear={() => void handleClearHistory()}
+                  onDeleteMany={(records, deleteFiles) =>
+                    void handleDeleteManyDownloads(records, deleteFiles)
+                  }
                   onDeleteItem={(record, deleteFile) =>
                     void handleDeleteDownloadItem(record, deleteFile)
                   }
