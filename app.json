@@ -14,13 +14,14 @@
       "package": "com.savano.mediabox",
       "versionCode": 100,
       "adaptiveIcon": {
-        "backgroundColor": "#0F172A",
+        "backgroundColor": "#09090B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
         "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.WRITE_EXTERNAL_STORAGE"
@@ -32,7 +33,9 @@
     },
     "plugins": [
       "expo-sqlite",
-      "./plugins/withYtDlpAndroid"
+      "./plugins/withYtDlpAndroid",
+      "expo-font",
+      "expo-sharing"
     ]
   }
 }
