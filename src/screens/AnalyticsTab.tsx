@@ -278,10 +278,11 @@ export function AnalyticsTab({
         <View style={styles.card}>
           <View style={styles.eventsHeader}>
             <View style={styles.flex}>
-              <Text style={styles.sectionTitle}>Telemetria remota (opt-in)</Text>
+              <Text style={styles.sectionTitle}>Diagnóstico remoto (opcional)</Text>
               <Text style={styles.emptyText}>
-                Envia apenas eventos sanitizados via HTTPS quando seu receptor
-                estiver ligado.
+                Ajuda a investigar falhas de download no seu PC de debug sem
+                enviar seus links nem dados pessoais. Leia o QR Code do PC pela
+                câmera para configurar automático.
               </Text>
             </View>
             <Switch

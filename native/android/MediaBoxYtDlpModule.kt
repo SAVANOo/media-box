@@ -176,6 +176,7 @@ class MediaBoxYtDlpModule(
                 "--user-agent",
                 "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
             )
+            request.addOption("--add-header", "Referer:https://www.tiktok.com/")
             if (!tiktokHostname.isNullOrBlank()) {
                 request.addOption("--extractor-args", "tiktok:api_hostname=$tiktokHostname")
             }
@@ -369,32 +370,58 @@ class MediaBoxYtDlpModule(
                 displayTitle = resolvedTitle.take(60)
                 notifyDownloadProgress(notificationId, displayTitle, 0, indeterminate = false)
 
-                val request = YoutubeDLRequest(url).apply {
-                    applyPlatformOptions(this, url, workingTikTokHost)
-                    addOption("--concurrent-fragments", "4")
-                    addOption("-f", format)
-                    addOption("-o", "${baseDir.absolutePath}/$safeTitle.%(ext)s")
-
-                    if (extractAudio) {
-                        addOption("-x")
-                        addOption("--audio-format", audioFormat)
-                    } else if (!mergeOutputFormat.isNullOrBlank()) {
-                        addOption("--merge-output-format", mergeOutputFormat)
-                    }
+                val candidateHosts: List<String?> = if (detectPlatform(url) == "tiktok") {
+                    listOf(
+                        workingTikTokHost,
+                        "api22-normal-c-useast2a.tiktokv.com",
+                        "api16-normal-c-useast1a.tiktokv.com",
+                        null
+                    ).distinct()
+                } else {
+                    listOf(null)
                 }
 
                 var lastNotifiedPct = -1
                 var lastNotifiedAtMs = 0L
+                var executeSucceeded = false
+                var lastExecuteError: Exception? = null
 
-                YoutubeDL.getInstance().execute(request, ACTIVE_DOWNLOAD_PROCESS_ID) { progress, etaInSeconds, line ->
-                    emitProgress(progress.toDouble(), etaInSeconds, line)
-                    val pct = progress.toInt().coerceIn(0, 100)
-                    val now = System.currentTimeMillis()
-                    if (pct != lastNotifiedPct && (pct == 100 || pct - lastNotifiedPct >= 2 || now - lastNotifiedAtMs >= 500L)) {
-                        lastNotifiedPct = pct
-                        lastNotifiedAtMs = now
-                        notifyDownloadProgress(notificationId, displayTitle, pct, indeterminate = false)
+                for (hostCandidate in candidateHosts) {
+                    val request = YoutubeDLRequest(url).apply {
+                        applyPlatformOptions(this, url, hostCandidate)
+                        addOption("--concurrent-fragments", "4")
+                        addOption("-f", format)
+                        addOption("-o", "${baseDir.absolutePath}/$safeTitle.%(ext)s")
+
+                        if (extractAudio) {
+                            addOption("-x")
+                            addOption("--audio-format", audioFormat)
+                        } else if (!mergeOutputFormat.isNullOrBlank()) {
+                            addOption("--merge-output-format", mergeOutputFormat)
+                        }
                     }
+
+                    try {
+                        YoutubeDL.getInstance().execute(request, ACTIVE_DOWNLOAD_PROCESS_ID) { progress, etaInSeconds, line ->
+                            emitProgress(progress.toDouble(), etaInSeconds, line)
+                            val pct = progress.toInt().coerceIn(0, 100)
+                            val now = System.currentTimeMillis()
+                            if (pct != lastNotifiedPct && (pct == 100 || pct - lastNotifiedPct >= 2 || now - lastNotifiedAtMs >= 500L)) {
+                                lastNotifiedPct = pct
+                                lastNotifiedAtMs = now
+                                notifyDownloadProgress(notificationId, displayTitle, pct, indeterminate = false)
+                            }
+                        }
+                        executeSucceeded = true
+                        break
+                    } catch (e: Exception) {
+                        lastExecuteError = e
+                        Log.w("MediaBoxYtDlp", "Download falhou (api_hostname=$hostCandidate): ${e.message}")
+                    }
+                }
+
+                if (!executeSucceeded) {
+                    throw lastExecuteError ?: IllegalStateException("Falha ao baixar mídia.")
                 }
 
                 val downloadedFile = baseDir

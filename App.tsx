@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
+  Linking,
   Platform,
   Pressable,
   StatusBar as RNStatusBar,
@@ -291,7 +292,7 @@ export default function App() {
       return;
     }
     return appLogger.subscribe((entry) => {
-      const payload = toSanitizedTelemetryPayload(entry, "0.3.0");
+      const payload = toSanitizedTelemetryPayload(entry, "0.3.1");
       void telemetryQueue
         .enqueue(payload)
         .then(() => telemetryQueue.countPending())
@@ -301,6 +302,44 @@ export default function App() {
         });
     });
   }, [telemetryEnabled, telemetryQueue]);
+
+  useEffect(() => {
+    function handleDeepLink(rawUrl: string | null | undefined) {
+      if (!rawUrl || !rawUrl.startsWith("mediabox://telemetry")) {
+        return;
+      }
+      try {
+        const parsed = new URL(rawUrl);
+        const endpointParam = parsed.searchParams.get("endpoint") ?? "";
+        const urlCheck = validateTelemetryEndpoint(endpointParam);
+        if (!urlCheck.ok) {
+          showDialog("Link inválido", urlCheck.error);
+          return;
+        }
+        setTelemetryEnabled(true);
+        setTelemetryEndpoint(urlCheck.url);
+        setActiveTab("analytics");
+        setTelemetryStatusMessage("Endpoint configurado via QR Code.");
+        if (telemetryQueue) {
+          void telemetryQueue.setSetting("telemetry_enabled", "1");
+          void telemetryQueue.setSetting("telemetry_endpoint", urlCheck.url);
+          void syncTelemetryQueue(telemetryQueue, urlCheck.url, true, true);
+        }
+        showDialog(
+          "Diagnóstico remoto ativado",
+          "O endereço do seu PC foi configurado automaticamente."
+        );
+      } catch {
+        showDialog("Link inválido", "Não foi possível ler o QR Code.");
+      }
+    }
+
+    void Linking.getInitialURL().then(handleDeepLink);
+    const sub = Linking.addEventListener("url", (ev) => handleDeepLink(ev.url));
+    return () => {
+      sub.remove();
+    };
+  }, [showDialog, syncTelemetryQueue, telemetryQueue]);
 
   const handleClearHistory = useCallback(async () => {
     if (!historyRepo) {

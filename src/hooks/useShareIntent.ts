@@ -30,7 +30,7 @@ export function useShareIntent(onSharedUrl: (url: string) => void): void {
         }
 
         const initialUrl = await Linking.getInitialURL();
-        if (active && initialUrl) {
+        if (active && initialUrl && !initialUrl.startsWith("mediabox://telemetry")) {
           const extracted = extractFirstUrlFromText(initialUrl);
           if (extracted) {
             onSharedUrl(extracted);
@@ -44,6 +44,9 @@ export function useShareIntent(onSharedUrl: (url: string) => void): void {
     void checkIncomingLink();
 
     const urlSub = Linking.addEventListener("url", (event) => {
+      if (event.url.startsWith("mediabox://telemetry")) {
+        return;
+      }
       const extracted = extractFirstUrlFromText(event.url);
       if (extracted) {
         onSharedUrl(extracted);
