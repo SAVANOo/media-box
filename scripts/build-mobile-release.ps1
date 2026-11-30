@@ -3,7 +3,8 @@ param(
     [string[]]$Changelog = @(),
     [string]$Abi = "arm64-v8a",
     [string]$RepoSlug = "SAVANOo/media-box",
-    [string]$Tagline = "Baixe vídeo e áudio de TikTok, Twitter/X e YouTube direto no aparelho, sem anúncios."
+    [string]$Tagline = "Baixe vídeo e áudio de TikTok, Twitter/X e YouTube direto no aparelho, sem anúncios.",
+    [switch]$SkipGradle
 )
 
 Set-StrictMode -Version Latest
@@ -84,16 +85,44 @@ if (-not (Test-Path -LiteralPath $GradleWrapper)) {
     throw "Gradle wrapper não encontrado em '$GradleWrapper'."
 }
 
-Write-Host "==> Executando assembleRelease..."
-Push-Location $AndroidDir
-try {
-    & $GradleWrapper assembleRelease
-    if ($LASTEXITCODE -ne 0) {
-        throw "Gradle assembleRelease falhou com código $LASTEXITCODE."
+# Windows: evitar falha de CMake/Ninja com caminhos longos ou com acento usando junction C:\Temp\mb-build
+$BuildRepoRoot = $RepoRoot
+$JunctionCreated = $false
+$JunctionPath = "C:\Temp\mb-build"
+if ($RepoRoot -match "[^\x00-\x7F]" -or $RepoRoot.Length -gt 70) {
+    if (-not (Test-Path -LiteralPath "C:\Temp")) {
+        New-Item -ItemType Directory -Path "C:\Temp" -Force | Out-Null
+    }
+    if (-not (Test-Path -LiteralPath $JunctionPath)) {
+        cmd /c mklink /J "$JunctionPath" "$RepoRoot" | Out-Null
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $JunctionPath)) {
+            $JunctionCreated = $true
+        }
+    }
+    if (Test-Path -LiteralPath $JunctionPath) {
+        $BuildRepoRoot = $JunctionPath
+        Write-Host "==> Usando junction '$JunctionPath' para build nativo no Windows"
     }
 }
-finally {
-    Pop-Location
+
+$BuildAndroidDir = Join-Path $BuildRepoRoot "android"
+$BuildGradleWrapper = Join-Path $BuildAndroidDir "gradlew.bat"
+
+if (-not $SkipGradle) {
+    Write-Host "==> Executando assembleRelease (ABI=$Abi)..."
+    Push-Location $BuildAndroidDir
+    try {
+        & $BuildGradleWrapper assembleRelease "-PreactNativeArchitectures=$Abi" "-PMEDIA_BOX_KEYSTORE_PROPS=$KeystorePropsPath"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Gradle assembleRelease falhou com código $LASTEXITCODE."
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+else {
+    Write-Host "==> Pulando assembleRelease (-SkipGradle)"
 }
 
 # Localizar APK gerado e copiar para dist/media-box-v<version>-<abi>.apk
@@ -145,14 +174,22 @@ if ($null -eq $ApkSignerPath) {
 $SignerSha256 = ""
 if ($null -ne $ApkSignerPath) {
     Write-Host "==> Validando APK com apksigner ($ApkSignerPath)..."
-    $VerifyOutput = & $ApkSignerPath verify --verbose --print-certs $OutputApkPath 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    $PrevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $VerifyOutput = & $ApkSignerPath verify --verbose --print-certs $OutputApkPath 2>&1
+        $VerifyExit = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $PrevEAP
+    }
+    if ($VerifyExit -ne 0) {
         $VerifyText = ($VerifyOutput | Out-String)
         throw "Falha na verificação do APK via apksigner:`n$VerifyText"
     }
 
     $VerifyText = ($VerifyOutput | Out-String)
-    if ($VerifyText -match "Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})") {
+    if ($VerifyText -match "(?:Signer #1|V[23](?:\.\d+)? Signer:)\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})") {
         $SignerSha256 = $Matches[1].ToLowerInvariant()
     }
     Write-Host "==> Assinatura verificada (signerSha256=$SignerSha256)"
@@ -200,6 +237,8 @@ $Manifest = [ordered]@{
     changelog    = $Changelog
     iconUrl      = "https://raw.githubusercontent.com/$RepoSlug/main/assets/icon.png"
     tagline      = $Tagline
+    description  = "Baixe vídeos e áudios de TikTok, Twitter/X e YouTube direto no aparelho com seleção de qualidade, histórico local e modo anônimo."
+    category     = "Utilidades"
     minSdk       = $MinSdk
     targetSdk    = $TargetSdk
 }
