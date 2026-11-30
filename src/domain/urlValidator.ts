@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export type MediaPlatform = "tiktok" | "twitter" | "youtube";
+export type MediaPlatform = "tiktok" | "twitter" | "youtube" | "instagram";
 
 export type UrlValidationResult =
   | { ok: true; url: string; platform: MediaPlatform }
@@ -27,6 +27,10 @@ const HOST_PLATFORM_MAP: Readonly<Record<string, MediaPlatform>> = {
   "m.youtube.com": "youtube",
   "music.youtube.com": "youtube",
   "youtu.be": "youtube",
+  "instagram.com": "instagram",
+  "www.instagram.com": "instagram",
+  "m.instagram.com": "instagram",
+  "instagr.am": "instagram",
 };
 
 const URL_IN_TEXT_REGEX = /\b(?:https?|file|javascript):[^\s<>"'`]+/i;
@@ -138,7 +142,7 @@ export function extractFirstUrlFromText(input: string): string | null {
 const MediaUrlSchema = z
   .string()
   .trim()
-  .min(1, "Cole um link do TikTok, Twitter/X ou YouTube para continuar.")
+  .min(1, "Cole um link do TikTok, Twitter/X, YouTube ou Instagram para continuar.")
   .max(MAX_URL_LENGTH, "O link informado é longo demais.")
   .superRefine((candidate, ctx) => {
     let parsed: URL;
@@ -181,7 +185,7 @@ const MediaUrlSchema = z
       ctx.addIssue({
         code: "custom",
         message:
-          "Plataforma não suportada. Use links oficiais do TikTok, Twitter/X ou YouTube.",
+          "Plataforma não suportada. Use links oficiais do TikTok, Twitter/X, YouTube ou Instagram.",
       });
     }
   });
@@ -194,7 +198,7 @@ export function validateMediaUrl(rawInput: string): UrlValidationResult {
   if (typeof rawInput !== "string") {
     return {
       ok: false,
-      error: "Cole um link do TikTok, Twitter/X ou YouTube para continuar.",
+      error: "Cole um link do TikTok, Twitter/X, YouTube ou Instagram para continuar.",
     };
   }
 
@@ -202,7 +206,7 @@ export function validateMediaUrl(rawInput: string): UrlValidationResult {
   if (trimmed.length === 0) {
     return {
       ok: false,
-      error: "Cole um link do TikTok, Twitter/X ou YouTube para continuar.",
+      error: "Cole um link do TikTok, Twitter/X, YouTube ou Instagram para continuar.",
     };
   }
 
@@ -227,7 +231,7 @@ export function validateMediaUrl(rawInput: string): UrlValidationResult {
     return {
       ok: false,
       error:
-        "Plataforma não suportada. Use links oficiais do TikTok, Twitter/X ou YouTube.",
+        "Plataforma não suportada. Use links oficiais do TikTok, Twitter/X, YouTube ou Instagram.",
     };
   }
 

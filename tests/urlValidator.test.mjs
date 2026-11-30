@@ -104,12 +104,29 @@ test("validateMediaUrl rejeita domínios não suportados ou falsificados", () =>
     "   ",
     "https://evil-tiktok.com/@user/video/123",
     "https://tiktok.com.evil.com/@user/video/123",
-    "https://instagram.com/reel/abc",
+    "https://vimeo.com/123456",
     "https://google.com",
   ];
 
   for (const input of invalidDomains) {
     const res = validateMediaUrl(input);
     assert.equal(res.ok, false, `Deveria rejeitar ${input}`);
+  }
+});
+
+test("validateMediaUrl aceita links oficiais do Instagram (Reels/Posts)", () => {
+  const validUrls = [
+    "https://instagram.com/reel/abc123",
+    "https://www.instagram.com/p/xyz987/",
+    "https://m.instagram.com/tv/def456/",
+    "https://instagr.am/reel/ghi789",
+  ];
+
+  for (const input of validUrls) {
+    const res = validateMediaUrl(input);
+    assert.equal(res.ok, true, `Deveria aceitar ${input}`);
+    if (res.ok) {
+      assert.equal(res.platform, "instagram");
+    }
   }
 });

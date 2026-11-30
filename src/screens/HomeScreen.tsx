@@ -41,6 +41,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   tiktok: "TikTok",
   twitter: "Twitter / X",
   youtube: "YouTube",
+  instagram: "Instagram",
 };
 
 function formatDuration(seconds: number | null | undefined): string {

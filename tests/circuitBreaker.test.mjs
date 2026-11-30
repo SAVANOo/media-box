@@ -20,10 +20,12 @@ test("circuit breaker inicia fechado para todas as plataformas", () => {
     tiktok: "closed",
     twitter: "closed",
     youtube: "closed",
+    instagram: "closed",
   });
   assert.equal(cb.canExecute("tiktok"), true);
   assert.equal(cb.canExecute("twitter"), true);
   assert.equal(cb.canExecute("youtube"), true);
+  assert.equal(cb.canExecute("instagram"), true);
 });
 
 test("abre circuito após 3 falhas consecutivas apenas para a plataforma afetada", () => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const MediaPlatformSchema = z.enum(["tiktok", "twitter", "youtube"]);
+export const MediaPlatformSchema = z.enum(["tiktok", "twitter", "youtube", "instagram"]);
 export type MediaPlatform = z.infer<typeof MediaPlatformSchema>;
 
 export const DownloadModeSchema = z.enum(["video", "audio"]);

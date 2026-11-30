@@ -33,6 +33,7 @@ const PLATFORM_LABELS: ReadonlyArray<{ key: MediaPlatform; label: string }> = [
   { key: "tiktok", label: "TikTok" },
   { key: "twitter", label: "Twitter/X" },
   { key: "youtube", label: "YouTube" },
+  { key: "instagram", label: "Instagram" },
 ];
 
 function evaluatePlatformCheck(

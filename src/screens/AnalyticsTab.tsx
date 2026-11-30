@@ -44,6 +44,7 @@ const SERVICES: { id: MediaPlatform; label: string }[] = [
   { id: "tiktok", label: "TikTok" },
   { id: "twitter", label: "Twitter / X" },
   { id: "youtube", label: "YouTube" },
+  { id: "instagram", label: "Instagram" },
 ];
 
 function getCircuitMeta(state: CircuitState): {

@@ -10,13 +10,14 @@ test("checkAppHealth retorna healthy quando motor, banco e plataformas estão op
       tiktok: "closed",
       twitter: "closed",
       youtube: "closed",
+      instagram: "closed",
     },
   });
 
   assert.equal(report.status, "healthy");
   assert.deepEqual(
     report.checks.map((item) => item.name),
-    ["Motor yt-dlp", "Banco SQLite", "TikTok", "Twitter/X", "YouTube"]
+    ["Motor yt-dlp", "Banco SQLite", "TikTok", "Twitter/X", "YouTube", "Instagram"]
   );
   assert.ok(report.checks.every((item) => item.status === "ok"));
 });
@@ -49,6 +50,7 @@ test("checkAppHealth retorna offline quando motor e banco falham ou todas plataf
       tiktok: "open",
       twitter: "open",
       youtube: "open",
+      instagram: "open",
     },
   });
   assert.equal(allPlatformsOpen.status, "offline");

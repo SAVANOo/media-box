@@ -113,6 +113,7 @@ test("getAnalyticsSummary agrega experiências e erros por plataforma e clear ze
     tiktok: { successes: 0, errors: 1 },
     twitter: { successes: 0, errors: 0 },
     youtube: { successes: 2, errors: 1 },
+    instagram: { successes: 0, errors: 0 },
   });
 
   logger.clear();
@@ -124,6 +125,7 @@ test("getAnalyticsSummary agrega experiências e erros por plataforma e clear ze
       tiktok: { successes: 0, errors: 0 },
       twitter: { successes: 0, errors: 0 },
       youtube: { successes: 0, errors: 0 },
+      instagram: { successes: 0, errors: 0 },
     },
   });
 });

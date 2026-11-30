@@ -175,6 +175,7 @@ export function createAppLogger(maxEntries = MAX_LOG_ENTRIES): AppLogger {
           tiktok: { successes: 0, errors: 0 },
           twitter: { successes: 0, errors: 0 },
           youtube: { successes: 0, errors: 0 },
+          instagram: { successes: 0, errors: 0 },
         },
       };
 

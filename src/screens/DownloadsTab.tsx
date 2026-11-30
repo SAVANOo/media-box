@@ -38,6 +38,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   tiktok: "TikTok",
   twitter: "Twitter / X",
   youtube: "YouTube",
+  instagram: "Instagram",
 };
 
 const STATUS_LABELS: Record<DownloadStatus, string> = {

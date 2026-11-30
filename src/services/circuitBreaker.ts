@@ -26,7 +26,7 @@ interface PlatformCircuitRecord {
   openedAt: number | null;
 }
 
-const PLATFORMS: readonly MediaPlatform[] = ["tiktok", "twitter", "youtube"];
+const PLATFORMS: readonly MediaPlatform[] = ["tiktok", "twitter", "youtube", "instagram"];
 
 function createInitialRecord(): PlatformCircuitRecord {
   return {
@@ -60,6 +60,7 @@ export function createPlatformCircuitBreaker(
     tiktok: createInitialRecord(),
     twitter: createInitialRecord(),
     youtube: createInitialRecord(),
+    instagram: createInitialRecord(),
   };
 
   function getState(platform: MediaPlatform): CircuitState {
@@ -109,6 +110,7 @@ export function createPlatformCircuitBreaker(
         tiktok: getState("tiktok"),
         twitter: getState("twitter"),
         youtube: getState("youtube"),
+        instagram: getState("instagram"),
       };
     },
 
