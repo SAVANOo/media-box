@@ -32,6 +32,8 @@ import {
   NativeMediaExtractor,
   mapExtractorError,
 } from "./src/services/mediaExtractor.ts";
+import { appLogger } from "./src/observability/logger.ts";
+import { platformCircuitBreaker } from "./src/services/circuitBreaker.ts";
 import {
   openAppHistoryDb,
   type DownloadRecord,
@@ -170,21 +172,45 @@ export default function App() {
   }, [extractor]);
 
   const analyticsSummary: AnalyticsSummary = useMemo(() => {
-    let experiencesCount = 0;
-    let errorsCount = 0;
+    const loggerSummary = appLogger.getAnalyticsSummary();
+    let completedHistory = 0;
+    let failedHistory = 0;
     for (const item of history) {
       if (item.status === "completed") {
-        experiencesCount += 1;
+        completedHistory += 1;
       } else if (item.status === "failed") {
-        errorsCount += 1;
+        failedHistory += 1;
       }
     }
     return {
-      experiencesCount,
-      errorsCount,
-      successCount: experiencesCount,
+      experiencesCount: loggerSummary.totalExperiences + completedHistory,
+      errorsCount: loggerSummary.totalErrors + failedHistory,
+      successCount: completedHistory,
     };
   }, [history]);
+
+  const analyticsEvents = useMemo(
+    () =>
+      appLogger.getEvents().map((ev) => ({
+        id: ev.id,
+        level: ev.kind === "error" ? ("error" as const) : ("info" as const),
+        category:
+          ev.kind === "error"
+            ? ("technical" as const)
+            : ("experience" as const),
+        message: ev.message,
+        timestamp: ev.timestamp,
+        platform: ev.platform,
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [history, activeTab]
+  );
+
+  const circuitStates = useMemo(
+    () => platformCircuitBreaker.getAllStates(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [history, activeTab]
+  );
 
   if (!fontsLoaded && !fontError) {
     return (
@@ -233,9 +259,9 @@ export default function App() {
             {activeTab === "analytics" ? (
               <View style={styles.tabPane}>
                 <AnalyticsTab
-                  events={[]}
+                  events={analyticsEvents}
                   summary={analyticsSummary}
-                  circuitStates={{}}
+                  circuitStates={circuitStates}
                   extractorVersion={extractorVersion}
                   updatingYtDlp={updatingYtDlp}
                   updateMessage={updateMessage}

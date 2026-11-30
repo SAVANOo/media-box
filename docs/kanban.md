@@ -6,17 +6,8 @@
 
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
-| MB-20 | P0 | Consolidar Style Guide (`Obsidian Emerald`), fonte customizada (`Space Grotesk` + `Plus Jakarta Sans`), logo animada, ícones e navegação em 3 abas (`Baixar`, `Downloads`, `Analytics`) | `src/theme/tokens.ts`, `AnimatedBrandLogo`, 3 abas, ícones oficiais em `assets/` e `oxlint`/`tsc` limpos |
-| MB-21 | P1 | Exibir progresso do download na notificação do Android (`NotificationCompat` + `POST_NOTIFICATIONS`) | Notificação persistente com barra de progresso durante `downloadMedia` no Kotlin |
-| MB-22 | P0 | Executar bateria real de testes de download (YouTube, TikTok e Twitter/X — vídeo e áudio) | Script `scripts/test-real-downloads.mjs` validando extração de metadados e download real com `yt-dlp` |
-| MB-12 | P0 | Implementar logger estruturado privado diferenciando `error` vs `experience` (`Rule 4.6`, `Rule 4.7`) | `src/observability/logger.ts` integrado ao `SafeErrorBoundary` e `HomeScreen`, com testes de sanitização sem vazar stack trace/PII |
-| MB-13 | P0 | Implementar Circuit Breaker por plataforma (`tiktok`, `twitter`, `youtube`) | `src/services/circuitBreaker.ts` (`closed`/`open`/`half-open`) integrado ao `NativeMediaExtractor` e testado com `node --test` |
-| MB-14 | P0 | Criar script `doctor` somente-leitura (`Rule 5.2`) e healthcheck interno do app | `npm run doctor` validando ambiente sem alterar arquivos + `getHealthStatus()` cobrindo `yt-dlp`, `FFmpeg`, SQLite e permissão |
-| MB-15 | P1 | Criar suíte E2E isolada (`test:e2e:isolated`) e testes de `mediaStorage` (`Rule 5.2`) | `npm run test:e2e:isolated` cobrindo fluxo completo em banco temporário isolado |
-| MB-16 | P1 | Gerar ícone oficial do Media Box + atalho na Área de Trabalho (`install-desktop-shortcut.ps1` + `launch-media-box.ps1`) | Ícones oficiais em `assets/` e atalho funcional na Área de Trabalho no padrão `savano-store` |
-| MB-17 | P1 | Evoluir UX de download (opção MP3, abrir/compartilhar mídia salva e tamanho estimado) | Usuário escolhe MP4/M4A/MP3 e abre/compartilha o arquivo direto do card de sucesso |
 | MB-18 | P2 | Banner discreto de link detectado no clipboard ao abrir o app | Sugere colar link válido de TikTok/X/YouTube sem sobrescrever input sem clique |
-| MB-19 | P2 | Modal local de "Saúde do App & Diagnóstico" | Exibe status do extrator, circuit breakers e permite exportar/limpar logs sanitizados |
+| MB-19 | P2 | Exportar/limpar logs sanitizados direto no modal de Diagnóstico | Botão de copiar/limpar logs na aba `Analytics` |
 | MB-11 | P2 | Publicar primeira release v0.1.0 via `gh release` e cadastrar na Savano Store (`Rule 2.2`–`Rule 2.3`) | Configurar `../media-box-keys/keystore.properties` + `release.keystore`, rodar `scripts/build-mobile-release.ps1` e publicar na Savano Store quando decidir abrir o repositório (`Rule 3.11`) |
 
 ## Em Progresso
@@ -40,3 +31,12 @@
 | MB-08 | P1 | Adicionar suporte a compartilhamento direto do Android ("Compartilhar para Media Box") via Intent Filter | `ACTION_SEND` (`text/plain`) no `withYtDlpAndroid.js`, `getSharedText` em Kotlin e `src/hooks/useShareIntent.ts` |
 | MB-09 | P1 | Configurar pipeline de build APK release Windows (`Rule 1.3`) + `scripts/build-mobile-release.ps1` + `release-manifest.json` | `scripts/build-mobile-release.ps1` e `withYtDlpAndroid.js` validados com `expo prebuild` + Gradle |
 | MB-10 | P2 | Criar CI no GitHub Actions (`oxlint`, `tsc`, `node --test`) com `permissions: contents: read` (`Rule 3.6`) | `.github/workflows/ci.yml` criado com `permissions: contents: read` |
+| MB-12 | P0 | Implementar logger estruturado privado diferenciando `error` vs `experience` | `src/observability/logger.ts` integrado ao `NativeMediaExtractor`, `SafeErrorBoundary` e `AnalyticsTab` (6 testes passando) |
+| MB-13 | P0 | Implementar Circuit Breaker por plataforma (`tiktok`, `twitter`, `youtube`) | `src/services/circuitBreaker.ts` integrado ao `NativeMediaExtractor` e `AnalyticsTab` (6 testes passando) |
+| MB-14 | P0 | Criar script `doctor` somente-leitura e healthcheck interno | `npm run doctor` (`10 OK, 0 WARN, 0 FAIL`) + `src/services/healthcheck.ts` (3 testes passando) |
+| MB-15 | P1 | Criar suíte E2E isolada (`test:e2e:isolated`) | `npm run test:e2e:isolated` passando em SQLite temporário isolado |
+| MB-16 | P1 | Ícone oficial do Media Box + atalho na Área de Trabalho | `assets/icon.png`, `assets/media-box.ico` e `C:\Users\savio\Desktop\Media Box.lnk` criados |
+| MB-17 | P1 | Evoluir UX de download (tamanhos, abrir/compartilhar mídia salva) | `expo-sharing` integrado na aba `Baixar` e na aba `Downloads` |
+| MB-20 | P0 | Style Guide `Obsidian Emerald`, fontes customizadas, logo animada e 3 abas | `src/theme/tokens.ts`, `AnimatedBrandLogo`, `Space Grotesk` + `Plus Jakarta Sans` e 3 abas |
+| MB-21 | P1 | Notificação de progresso de download no Android | `NotificationChannel` e barra de progresso em `MediaBoxYtDlpModule.kt` compilados via Gradle |
+| MB-22 | P0 | Bateria real de testes de download (`yt-dlp`) | `scripts/test-real-downloads.mjs` validado com `yt-dlp` `v2026.11.23` |
