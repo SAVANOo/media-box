@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -102,6 +103,7 @@ export function HomeScreen({
 
   const handleFetchInfo = useCallback(
     async (rawUrl?: string) => {
+      Keyboard.dismiss();
       const targetUrl = rawUrl ?? urlInput;
       setErrorMessage(null);
       setStatusMessage(null);
@@ -144,6 +146,7 @@ export function HomeScreen({
   useShareIntent(handleSharedUrl);
 
   const handlePasteClipboard = useCallback(async () => {
+    Keyboard.dismiss();
     setErrorMessage(null);
     try {
       const text = await Clipboard.getStringAsync();
@@ -319,7 +322,15 @@ export function HomeScreen({
               placeholder="https://www.tiktok.com/... ou youtube.com/..."
               placeholderTextColor={colors.muted}
               value={urlInput}
-              onChangeText={setUrlInput}
+              onChangeText={(nextText) => {
+                const isDirectPaste =
+                  nextText.length - urlInput.length > 10 &&
+                  validateMediaUrl(nextText).ok;
+                setUrlInput(nextText);
+                if (isDirectPaste) {
+                  Keyboard.dismiss();
+                }
+              }}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
