@@ -194,6 +194,42 @@ function withYtDlpPackageRegistration(config) {
   });
 }
 
+function withProguardRules(config) {
+  return withDangerousMod(config, [
+    "android",
+    async (mod) => {
+      const proguardPath = path.join(
+        mod.modRequest.platformProjectRoot,
+        "app",
+        "proguard-rules.pro"
+      );
+      if (fs.existsSync(proguardPath)) {
+        let contents = fs.readFileSync(proguardPath, "utf8");
+        const marker = "-keep class org.apache.commons.**";
+        if (!contents.includes(marker)) {
+          const rules = [
+            "",
+            "# Media Box + youtubedl-android + Apache Commons Compress",
+            "-keep class com.savano.mediabox.** { *; }",
+            "-keep class com.yausername.** { *; }",
+            "-keep class org.apache.commons.** { *; }",
+            "-keep class org.tukaani.** { *; }",
+            "-keep class com.fasterxml.jackson.** { *; }",
+            "-dontwarn com.yausername.**",
+            "-dontwarn org.apache.commons.**",
+            "-dontwarn org.tukaani.**",
+            "-dontwarn com.fasterxml.jackson.**",
+            "",
+          ].join("\n");
+          contents = `${contents.trimEnd()}${rules}`;
+          fs.writeFileSync(proguardPath, contents, "utf8");
+        }
+      }
+      return mod;
+    },
+  ]);
+}
+
 function withYtDlpAndroid(config) {
   let nextConfig = config;
   nextConfig = withOverridePathCheck(nextConfig);
@@ -202,6 +238,7 @@ function withYtDlpAndroid(config) {
   nextConfig = withShareIntentFilter(nextConfig);
   nextConfig = withKotlinNativeFiles(nextConfig);
   nextConfig = withYtDlpPackageRegistration(nextConfig);
+  nextConfig = withProguardRules(nextConfig);
   return nextConfig;
 }
 
