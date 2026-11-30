@@ -35,7 +35,9 @@ export interface YtDlpOptions {
 
 export interface NativeMediaBoxYtDlpModule {
   getMediaInfo(url: string): Promise<unknown>;
-  downloadMedia(options: YtDlpOptions & { outputDir?: string }): Promise<unknown>;
+  downloadMedia(
+    options: YtDlpOptions & { outputDir?: string; title?: string }
+  ): Promise<unknown>;
   updateYtDlp(): Promise<unknown>;
   cancelActiveDownload?: () => Promise<boolean>;
 }
@@ -369,10 +371,14 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
             })
           : undefined;
 
+      const cachedTitle =
+        params.title ?? this.infoCache.get(urlCheck.url)?.info.title;
+
       const rawResult = await withTimeout(
         nativeModule.downloadMedia({
           ...options,
           ...(params.outputDir ? { outputDir: params.outputDir } : {}),
+          ...(cachedTitle ? { title: cachedTitle } : {}),
         }),
         DOWNLOAD_TIMEOUT_MS,
         "O download demorou mais que o limite esperado. Tente novamente."

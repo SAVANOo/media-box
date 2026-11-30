@@ -60,6 +60,7 @@ export interface DownloadMediaParams {
   url: string;
   mode: DownloadMode;
   formatId?: string;
+  title?: string;
   outputDir?: string;
   onProgress?: (progress: DownloadProgress) => void;
 }

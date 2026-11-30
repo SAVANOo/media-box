@@ -326,6 +326,7 @@ class MediaBoxYtDlpModule(
         val audioFormat = options.getString("audioFormat") ?: "m4a"
         val mergeOutputFormat = options.getString("mergeOutputFormat")
         val customOutputDir = options.getString("outputDir")
+        val providedTitle = options.getString("title")
 
         executor.execute {
             val notificationId = notificationCounter.getAndIncrement()
@@ -343,17 +344,28 @@ class MediaBoxYtDlpModule(
                     baseDir.mkdirs()
                 }
 
-                val (info, workingTikTokHost) = fetchInfoWithFallback(url)
-                val safeTitle = (info.title ?: "media-box")
+                val (resolvedTitle, workingTikTokHost) = if (!providedTitle.isNullOrBlank()) {
+                    providedTitle to if (detectPlatform(url) == "tiktok") {
+                        "api22-normal-c-useast2a.tiktokv.com"
+                    } else {
+                        null
+                    }
+                } else {
+                    val (info, host) = fetchInfoWithFallback(url)
+                    (info.title ?: "media-box") to host
+                }
+
+                val safeTitle = resolvedTitle
                     .replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
                     .trim()
                     .ifEmpty { "media-box" }
                     .take(64)
-                displayTitle = (info.title ?: safeTitle).take(60)
+                displayTitle = resolvedTitle.take(60)
                 notifyDownloadProgress(notificationId, displayTitle, 0, indeterminate = false)
 
                 val request = YoutubeDLRequest(url).apply {
                     applyPlatformOptions(this, url, workingTikTokHost)
+                    addOption("--concurrent-fragments", "4")
                     addOption("-f", format)
                     addOption("-o", "${baseDir.absolutePath}/$safeTitle.%(ext)s")
 
@@ -401,7 +413,7 @@ class MediaBoxYtDlpModule(
                     putString("mimeType", mimeType)
                     putString("mode", mode)
                     putDouble("fileSizeBytes", downloadedFile.length().toDouble())
-                    putString("title", info.title ?: safeTitle)
+                    putString("title", resolvedTitle.ifBlank { safeTitle })
                 }
 
                 notifyDownloadFinished(notificationId, displayTitle, success = true)
