@@ -14,25 +14,17 @@ export function AnimatedBrandLogo({
   active = false,
   size = 48,
 }: AnimatedBrandLogoProps) {
-  const entranceOpacity = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(0.9)).current;
+  const entranceOpacity = useRef(new Animated.Value(1)).current;
+  const scale = useRef(new Animated.Value(0.92)).current;
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(entranceOpacity, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(scale, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.out(Easing.back(1.2)),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [entranceOpacity, scale]);
+    Animated.timing(scale, {
+      toValue: 1,
+      duration: 380,
+      easing: Easing.out(Easing.back(1.2)),
+      useNativeDriver: true,
+    }).start();
+  }, [scale]);
 
   useEffect(() => {
     if (!active) {
@@ -103,7 +95,7 @@ const styles = StyleSheet.create({
   wrapper: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: "rgba(16, 185, 129, 0.45)",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
