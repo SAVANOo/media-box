@@ -15,10 +15,13 @@ import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { AnimatedBrandLogo } from "../components/AnimatedBrandLogo.tsx";
 import { SkeletonCard } from "../components/SkeletonCard.tsx";
+import {
+  buildQualityOptions,
+  type QualityOption,
+} from "../domain/formatPresets.ts";
 import type {
   DownloadMode,
   DownloadProgress,
-  MediaFormat,
   MediaInfo,
 } from "../domain/mediaTypes.ts";
 import { validateMediaUrl } from "../domain/urlValidator.ts";
@@ -47,14 +50,6 @@ function formatDuration(seconds: number | null | undefined): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-function formatSizeMb(bytes: number | null | undefined): string | null {
-  if (bytes === null || bytes === undefined || bytes <= 0) {
-    return null;
-  }
-  const mb = bytes / (1024 * 1024);
-  return `${mb.toFixed(mb >= 10 ? 0 : 1)} MB`;
 }
 
 export interface RetryDownloadRequest {
@@ -124,10 +119,9 @@ export function HomeScreen({
       try {
         const info = await extractor.getMediaInfo(validation.url);
         setMediaInfo(info);
-        const firstMatching = info.formats.find((f: MediaFormat) =>
-          mode === "audio" ? !f.hasVideo : f.hasVideo
-        );
-        setSelectedFormatId(firstMatching?.formatId);
+        const options = buildQualityOptions(info.formats, mode);
+        const preferred = options.find((o) => o.recommended) ?? options[0];
+        setSelectedFormatId(preferred?.formatId);
       } catch (error) {
         setErrorMessage(mapExtractorError(error));
       } finally {
@@ -162,26 +156,26 @@ export function HomeScreen({
     }
   }, [handleFetchInfo]);
 
-  const availableFormats: MediaFormat[] = useMemo(() => {
+  const qualityOptions: QualityOption[] = useMemo(() => {
     if (!mediaInfo) {
       return [];
     }
-    return mediaInfo.formats.filter((f: MediaFormat) =>
-      mode === "audio" ? !f.hasVideo : f.hasVideo
-    );
+    return buildQualityOptions(mediaInfo.formats, mode);
   }, [mediaInfo, mode]);
 
   useEffect(() => {
     if (!mediaInfo) {
       return;
     }
-    const stillValid = availableFormats.some(
-      (f) => f.formatId === selectedFormatId
+    const stillValid = qualityOptions.some(
+      (opt) => opt.formatId === selectedFormatId
     );
     if (!stillValid) {
-      setSelectedFormatId(availableFormats[0]?.formatId);
+      const preferred =
+        qualityOptions.find((opt) => opt.recommended) ?? qualityOptions[0];
+      setSelectedFormatId(preferred?.formatId);
     }
-  }, [availableFormats, mediaInfo, selectedFormatId]);
+  }, [mediaInfo, qualityOptions, selectedFormatId]);
 
   const handleDownload = useCallback(
     async (retryRecord?: DownloadRecord) => {
@@ -204,8 +198,8 @@ export function HomeScreen({
         status: "downloading",
       });
 
-      const activeFormat = availableFormats.find(
-        (f) => f.formatId === selectedFormatId
+      const activeOption = qualityOptions.find(
+        (opt) => opt.formatId === selectedFormatId
       );
 
       let recordId = retryRecord?.id;
@@ -217,7 +211,7 @@ export function HomeScreen({
               platform: mediaInfo?.platform ?? validation.platform,
               title: mediaInfo?.title ?? "Mídia",
               mode: targetMode,
-              qualityLabel: activeFormat?.label ?? null,
+              qualityLabel: activeOption?.tierLabel ?? null,
               thumbnailUrl: mediaInfo?.thumbnailUrl ?? null,
               durationSeconds: mediaInfo?.durationSeconds ?? null,
               status: "downloading",
@@ -284,6 +278,7 @@ export function HomeScreen({
       mediaInfo,
       mode,
       onHistoryUpdated,
+      qualityOptions,
       selectedFormatId,
       updateDownloading,
       urlInput,
@@ -490,20 +485,17 @@ export function HomeScreen({
               </View>
             </View>
 
-            {availableFormats.length > 0 ? (
+            {qualityOptions.length > 0 ? (
               <View style={styles.qualitySection}>
-                <Text style={styles.qualityHeading}>
-                  Qualidades disponíveis ({availableFormats.length})
-                </Text>
+                <Text style={styles.qualityHeading}>Escolha a qualidade</Text>
                 <View style={styles.qualityList}>
-                  {availableFormats.map((fmt) => {
-                    const active = selectedFormatId === fmt.formatId;
-                    const sizeLabel = formatSizeMb(fmt.fileSizeBytes);
+                  {qualityOptions.map((opt) => {
+                    const active = selectedFormatId === opt.formatId;
                     return (
                       <Pressable
-                        key={fmt.formatId}
+                        key={opt.id}
                         accessibilityRole="button"
-                        onPress={() => setSelectedFormatId(fmt.formatId)}
+                        onPress={() => setSelectedFormatId(opt.formatId)}
                         style={[
                           styles.qualityChip,
                           active && styles.qualityChipActive,
@@ -515,8 +507,10 @@ export function HomeScreen({
                             active && styles.qualityChipTextActive,
                           ]}
                         >
-                          {fmt.label} ({fmt.ext.toUpperCase()})
-                          {sizeLabel ? ` • ${sizeLabel}` : ""}
+                          {opt.tierLabel}
+                        </Text>
+                        <Text style={styles.qualitySubText}>
+                          {opt.subtitle}
                         </Text>
                       </Pressable>
                     );
@@ -813,12 +807,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chipActiveBg,
   },
   qualityChipText: {
-    color: colors.muted,
+    color: colors.text,
     fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
+    fontSize: 13,
   },
   qualityChipTextActive: {
     color: colors.chipActiveText,
+  },
+  qualitySubText: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 11,
+    marginTop: 2,
   },
   progressSection: {
     gap: 6,

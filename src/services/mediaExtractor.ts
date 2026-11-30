@@ -96,9 +96,9 @@ export function buildYtDlpOptions(
   return {
     url: urlCheck.url,
     mode: "video",
-    format:
-      sanitizedFormatId ??
-      "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+    format: sanitizedFormatId
+      ? `${sanitizedFormatId}+bestaudio[ext=m4a]/${sanitizedFormatId}+bestaudio/${sanitizedFormatId}/best`
+      : "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
     extractAudio: false,
     mergeOutputFormat: "mp4",
     noPlaylist: true,
