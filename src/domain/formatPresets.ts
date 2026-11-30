@@ -50,7 +50,7 @@ export function buildQualityOptions(
   if (mode === "audio") {
     const audioOnly = cleanFormats
       .filter((fmt) => fmt.hasAudio && !fmt.hasVideo)
-      .sort((a, b) => (b.abrKbps ?? 0) - (a.abrKbps ?? 0));
+      .toSorted((a, b) => (b.abrKbps ?? 0) - (a.abrKbps ?? 0));
 
     if (audioOnly.length === 0) {
       return [
@@ -124,7 +124,7 @@ export function buildQualityOptions(
     }
   }
 
-  const sortedHeights = [...byHeight.keys()].sort((a, b) => b - a);
+  const sortedHeights = [...byHeight.keys()].toSorted((a, b) => b - a);
   if (sortedHeights.length === 0) {
     return [
       {
@@ -143,6 +143,7 @@ export function buildQualityOptions(
 
     if (index === 0 && height >= 1080) {
       tierLabel = `Máxima (${height}p)`;
+      recommended = !sortedHeights.includes(1080) || height === 1080;
     } else if (height === 1080) {
       tierLabel = "Ótima (1080p)";
       recommended = true;

@@ -89,6 +89,7 @@ export function HomeScreen({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastSavedUri, setLastSavedUri] = useState<string | null>(null);
+  const [showAllQualities, setShowAllQualities] = useState(false);
 
   const updateDownloading = useCallback(
     (value: boolean) => {
@@ -272,7 +273,6 @@ export function HomeScreen({
       }
     },
     [
-      availableFormats,
       extractor,
       historyRepo,
       mediaInfo,
@@ -487,9 +487,26 @@ export function HomeScreen({
 
             {qualityOptions.length > 0 ? (
               <View style={styles.qualitySection}>
-                <Text style={styles.qualityHeading}>Escolha a qualidade</Text>
+                <View style={styles.qualityHeaderRow}>
+                  <Text style={styles.qualityHeading}>Escolha a qualidade</Text>
+                  {qualityOptions.length > 4 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setShowAllQualities((prev) => !prev)}
+                    >
+                      <Text style={styles.toggleQualitiesText}>
+                        {showAllQualities
+                          ? "Mostrar menos"
+                          : `Ver todas (${qualityOptions.length})`}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
                 <View style={styles.qualityList}>
-                  {qualityOptions.map((opt) => {
+                  {(showAllQualities
+                    ? qualityOptions
+                    : qualityOptions.slice(0, 4)
+                  ).map((opt) => {
                     const active = selectedFormatId === opt.formatId;
                     return (
                       <Pressable
@@ -501,14 +518,19 @@ export function HomeScreen({
                           active && styles.qualityChipActive,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.qualityChipText,
-                            active && styles.qualityChipTextActive,
-                          ]}
-                        >
-                          {opt.tierLabel}
-                        </Text>
+                        <View style={styles.qualityTitleRow}>
+                          <Text
+                            style={[
+                              styles.qualityChipText,
+                              active && styles.qualityChipTextActive,
+                            ]}
+                          >
+                            {opt.tierLabel}
+                          </Text>
+                          {opt.recommended ? (
+                            <Text style={styles.recommendedTag}>Recomendado</Text>
+                          ) : null}
+                        </View>
                         <Text style={styles.qualitySubText}>
                           {opt.subtitle}
                         </Text>
@@ -783,6 +805,26 @@ const styles = StyleSheet.create({
   },
   qualitySection: {
     gap: 8,
+  },
+  qualityHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  toggleQualitiesText: {
+    color: colors.primary,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
+  qualityTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  recommendedTag: {
+    color: colors.primary,
+    fontFamily: fonts.bodyBold,
+    fontSize: 10,
   },
   qualityHeading: {
     color: colors.muted,
