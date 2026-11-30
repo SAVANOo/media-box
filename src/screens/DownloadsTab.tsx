@@ -1,6 +1,14 @@
 import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { SkeletonCard } from "../components/SkeletonCard.tsx";
 import {
   toDownloadDisplayItem,
   type DownloadRecord,
@@ -12,6 +20,7 @@ type FilterKey = "all" | "video" | "audio" | "failed";
 
 interface DownloadsTabProps {
   history: DownloadRecord[];
+  loading?: boolean;
   downloading?: boolean;
   onRetry: (record: DownloadRecord) => void;
   onClear: () => void;
@@ -55,6 +64,7 @@ function getStatusColor(status: DownloadStatus): string {
 
 export function DownloadsTab({
   history,
+  loading = false,
   downloading = false,
   onRetry,
   onClear,
@@ -84,9 +94,10 @@ export function DownloadsTab({
     >
       <View style={styles.headerRow}>
         <View style={styles.flex}>
-          <Text style={styles.title}>Downloads</Text>
+          <Text style={styles.title}>Seus downloads</Text>
           <Text style={styles.subtitle}>
-            Histórico local salvo no dispositivo ({history.length})
+            {history.length}{" "}
+            {history.length === 1 ? "item salvo" : "itens salvos"} em Download/MediaBox
           </Text>
         </View>
         {history.length > 0 ? (
@@ -126,7 +137,9 @@ export function DownloadsTab({
         })}
       </View>
 
-      {filteredHistory.length === 0 ? (
+      {loading ? (
+        <SkeletonCard variant="list" />
+      ) : filteredHistory.length === 0 ? (
         <View style={styles.emptyCard}>
           <Ionicons
             name="folder-open-outline"
@@ -156,17 +169,24 @@ export function DownloadsTab({
                 style={styles.itemCard}
               >
                 <View style={styles.itemHeader}>
-                  <View style={styles.modeBadge}>
-                    <Ionicons
-                      name={
-                        display.mode === "audio"
-                          ? "musical-notes-outline"
-                          : "videocam-outline"
-                      }
-                      size={16}
-                      color={colors.primary}
+                  {display.thumbnailUrl ? (
+                    <Image
+                      source={{ uri: display.thumbnailUrl }}
+                      style={styles.itemThumb}
                     />
-                  </View>
+                  ) : (
+                    <View style={styles.modeBadge}>
+                      <Ionicons
+                        name={
+                          display.mode === "audio"
+                            ? "musical-notes-outline"
+                            : "videocam-outline"
+                        }
+                        size={18}
+                        color={colors.primary}
+                      />
+                    </View>
+                  )}
                   <View style={styles.flex}>
                     <Text style={styles.itemTitle} numberOfLines={2}>
                       {display.title}
@@ -176,6 +196,11 @@ export function DownloadsTab({
                       {display.mode === "audio" ? "Áudio" : "Vídeo"}
                       {display.qualityLabel ? ` • ${display.qualityLabel}` : ""}
                     </Text>
+                    {display.status === "completed" ? (
+                      <Text style={styles.pathMeta} numberOfLines={1}>
+                        Download/MediaBox
+                      </Text>
+                    ) : null}
                   </View>
                   <View
                     style={[
@@ -346,6 +371,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 10,
+  },
+  itemThumb: {
+    width: 60,
+    height: 44,
+    borderRadius: radii.sm,
+    backgroundColor: colors.bg,
+  },
+  pathMeta: {
+    color: colors.primary,
+    fontSize: 11,
+    fontFamily: fonts.mono,
+    marginTop: 2,
   },
   modeBadge: {
     width: 34,

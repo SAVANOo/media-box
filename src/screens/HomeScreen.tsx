@@ -14,6 +14,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { AnimatedBrandLogo } from "../components/AnimatedBrandLogo.tsx";
+import { SkeletonCard } from "../components/SkeletonCard.tsx";
 import type {
   DownloadMode,
   DownloadProgress,
@@ -217,6 +218,8 @@ export function HomeScreen({
               title: mediaInfo?.title ?? "Mídia",
               mode: targetMode,
               qualityLabel: activeFormat?.label ?? null,
+              thumbnailUrl: mediaInfo?.thumbnailUrl ?? null,
+              durationSeconds: mediaInfo?.durationSeconds ?? null,
               status: "downloading",
             });
             recordId = created.id;
@@ -306,43 +309,35 @@ export function HomeScreen({
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <AnimatedBrandLogo active={loadingInfo || downloading} size={48} />
+          <AnimatedBrandLogo active={loadingInfo || downloading} size={46} />
           <View style={styles.flex}>
             <Text style={styles.title}>Media Box</Text>
-            <Text style={styles.subtitle}>
-              TikTok, Twitter/X e YouTube — vídeo ou áudio direto no aparelho.
-            </Text>
           </View>
         </View>
 
         <View style={styles.card}>
           <Text style={styles.label}>Cole o link do vídeo</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="https://www.tiktok.com/... ou youtube.com/..."
-            placeholderTextColor={colors.muted}
-            value={urlInput}
-            onChangeText={setUrlInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            returnKeyType="search"
-            onSubmitEditing={() => void handleFetchInfo()}
-          />
+          <View style={styles.inputRow}>
+            <TextInput
+              style={[styles.input, styles.flex]}
+              placeholder="https://www.tiktok.com/... ou youtube.com/..."
+              placeholderTextColor={colors.muted}
+              value={urlInput}
+              onChangeText={setUrlInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              returnKeyType="search"
+              onSubmitEditing={() => void handleFetchInfo()}
+            />
 
-          <View style={styles.rowGap}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Colar link da área de transferência"
               onPress={() => void handlePasteClipboard()}
-              style={[styles.secondaryBtn, styles.flex]}
+              style={styles.iconActionBtn}
             >
-              <Ionicons
-                name="clipboard-outline"
-                size={16}
-                color={colors.text}
-              />
-              <Text style={styles.secondaryBtnText}>Colar</Text>
+              <Ionicons name="copy-outline" size={18} color={colors.text} />
             </Pressable>
 
             <Pressable
@@ -355,14 +350,9 @@ export function HomeScreen({
                 setStatusMessage(null);
                 setLastSavedUri(null);
               }}
-              style={styles.secondaryBtn}
+              style={styles.iconActionBtn}
             >
-              <Ionicons
-                name="close-circle-outline"
-                size={16}
-                color={colors.text}
-              />
-              <Text style={styles.secondaryBtnText}>Limpar</Text>
+              <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
 
@@ -475,6 +465,8 @@ export function HomeScreen({
             ) : null}
           </View>
         ) : null}
+
+        {loadingInfo ? <SkeletonCard variant="preview" /> : null}
 
         {mediaInfo ? (
           <View style={styles.card}>
@@ -616,6 +608,21 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: fonts.bodySemiBold,
     fontSize: 14,
+  },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  iconActionBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.md,
+    backgroundColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
   input: {
     backgroundColor: colors.inputBg,

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   StyleSheet,
@@ -18,6 +17,7 @@ import {
 import { SpaceGrotesk_700Bold } from "@expo-google-fonts/space-grotesk";
 import * as Sharing from "expo-sharing";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { AnimatedBrandLogo } from "./src/components/AnimatedBrandLogo.tsx";
 import { SafeErrorBoundary } from "./src/components/SafeErrorBoundary.tsx";
 import {
   AnalyticsTab,
@@ -80,6 +80,8 @@ export default function App() {
   const extractor = useMemo(() => new NativeMediaExtractor(), []);
 
   const [activeTab, setActiveTab] = useState<AppTab>("download");
+  const [splashDone, setSplashDone] = useState(false);
+  const [tabLoading, setTabLoading] = useState(false);
   const [historyRepo, setHistoryRepo] = useState<HistoryRepository | null>(
     null
   );
@@ -102,6 +104,35 @@ export default function App() {
     const items = await target.listDownloads(100);
     setHistory(items);
   }, [historyRepo]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSplashDone(true);
+    }, 1200);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    void extractor
+      .updateYtDlp()
+      .then((res) => {
+        if (mounted) {
+          setExtractorVersion(res.version);
+          appLogger.logExperience("ytdlp_auto_check", {
+            message: res.message,
+          });
+        }
+      })
+      .catch(() => {
+        // Auto-check silencioso não bloqueia inicialização
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [extractor]);
 
   useEffect(() => {
     let mounted = true;
@@ -212,11 +243,13 @@ export default function App() {
     [history, activeTab]
   );
 
-  if (!fontsLoaded && !fontError) {
+  if (!splashDone || (!fontsLoaded && !fontError)) {
     return (
       <SafeAreaProvider>
         <View style={styles.loadingScreen}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <AnimatedBrandLogo active size={88} />
+          <Text style={styles.splashTitle}>Media Box</Text>
+          <Text style={styles.splashSubtitle}>Preparando tudo para você...</Text>
           <StatusBar style="light" />
         </View>
       </SafeAreaProvider>
@@ -248,6 +281,7 @@ export default function App() {
               <View style={styles.tabPane}>
                 <DownloadsTab
                   history={history}
+                  loading={tabLoading}
                   downloading={downloading}
                   onRetry={handleRetryDownload}
                   onClear={() => void handleClearHistory()}
@@ -281,7 +315,13 @@ export default function App() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={tab.label}
-                  onPress={() => setActiveTab(tab.key)}
+                  onPress={() => {
+                    if (tab.key === "downloads" && activeTab !== "downloads") {
+                      setTabLoading(true);
+                      setTimeout(() => setTabLoading(false), 220);
+                    }
+                    setActiveTab(tab.key);
+                  }}
                   style={[styles.tabItem, active && styles.tabItemActive]}
                 >
                   <Ionicons
@@ -312,6 +352,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     alignItems: "center",
     justifyContent: "center",
+    gap: 12,
+    padding: 24,
+  },
+  splashTitle: {
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 26,
+  },
+  splashSubtitle: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 14,
   },
   safeArea: {
     flex: 1,
@@ -345,6 +397,8 @@ const styles = StyleSheet.create({
   },
   tabItemActive: {
     backgroundColor: colors.chipActiveBg,
+    borderWidth: 1,
+    borderColor: colors.primary,
   },
   tabLabel: {
     color: colors.muted,

@@ -58,6 +58,8 @@ test("initSchema cria tabela downloads com todas as colunas esperadas", async ()
       "mode",
       "qualityLabel",
       "fileUri",
+      "thumbnailUrl",
+      "durationSeconds",
       "status",
       "errorMessage",
       "createdAt",

@@ -4,12 +4,18 @@ import type { DownloadMode } from "../domain/mediaTypes.ts";
 export interface SavedMediaLocation {
   savedUri: string;
   albumName: string;
+  displayPath: string;
 }
 
-const ALBUM_NAME = "MediaBox";
+const ALBUM_NAME = "Download";
+
+function extractFileName(filePath: string): string {
+  const parts = filePath.split(/[\\/]/);
+  return parts[parts.length - 1] || "media-box";
+}
 
 /**
- * Salva o arquivo baixado no Scoped Storage do Android (Movies/MediaBox ou Music/MediaBox via MediaStore).
+ * Salva o arquivo baixado na pasta pública Downloads (Download/MediaBox) via MediaStore.
  */
 export async function saveMediaToDeviceLibrary(
   filePath: string,
@@ -18,7 +24,7 @@ export async function saveMediaToDeviceLibrary(
   const permission = await MediaLibrary.requestPermissionsAsync();
   if (!permission.granted) {
     throw new Error(
-      "Permissão de mídia negada. Autorize o acesso para salvar na galeria do aparelho."
+      "Permissão de mídia negada. Autorize o acesso para salvar em Downloads."
     );
   }
 
@@ -35,8 +41,10 @@ export async function saveMediaToDeviceLibrary(
     await MediaLibrary.createAlbumAsync(ALBUM_NAME, asset, false);
   }
 
+  const fileName = extractFileName(filePath);
   return {
     savedUri: asset.uri,
-    albumName: ALBUM_NAME,
+    albumName: "Download/MediaBox",
+    displayPath: `Download/MediaBox/${fileName}`,
   };
 }

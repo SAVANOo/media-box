@@ -33,6 +33,8 @@ export interface DownloadRecord {
   mode: DownloadMode;
   qualityLabel: string | null;
   fileUri: string | null;
+  thumbnailUrl?: string | null;
+  durationSeconds?: number | null;
   status: DownloadStatus;
   errorMessage: string | null;
   createdAt: string;
@@ -49,6 +51,8 @@ export interface DownloadDisplayItem {
   mode: DownloadMode;
   qualityLabel: string | null;
   fileUri: string | null;
+  thumbnailUrl?: string | null;
+  durationSeconds?: number | null;
   status: DownloadStatus;
   errorMessage: string | null;
   createdAt: string;
@@ -62,6 +66,8 @@ export interface RecordDownloadInput {
   mode: DownloadMode;
   qualityLabel?: string | null;
   fileUri?: string | null;
+  thumbnailUrl?: string | null;
+  durationSeconds?: number | null;
   status?: DownloadStatus;
   errorMessage?: string | null;
   createdAt?: string;
@@ -101,6 +107,8 @@ CREATE TABLE IF NOT EXISTS downloads (
   mode TEXT NOT NULL,
   qualityLabel TEXT,
   fileUri TEXT,
+  thumbnailUrl TEXT,
+  durationSeconds REAL,
   status TEXT NOT NULL,
   errorMessage TEXT,
   createdAt TEXT NOT NULL,
@@ -118,11 +126,13 @@ INSERT INTO downloads (
   mode,
   qualityLabel,
   fileUri,
+  thumbnailUrl,
+  durationSeconds,
   status,
   errorMessage,
   createdAt,
   updatedAt
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 `;
 
 const SELECT_DOWNLOAD_BY_ID_SQL = `
@@ -134,6 +144,8 @@ SELECT
   mode,
   qualityLabel,
   fileUri,
+  thumbnailUrl,
+  durationSeconds,
   status,
   errorMessage,
   createdAt,
@@ -162,6 +174,8 @@ SELECT
   mode,
   qualityLabel,
   fileUri,
+  thumbnailUrl,
+  durationSeconds,
   status,
   errorMessage,
   createdAt,
@@ -180,6 +194,8 @@ SELECT
   mode,
   qualityLabel,
   fileUri,
+  thumbnailUrl,
+  durationSeconds,
   status,
   errorMessage,
   createdAt,
@@ -214,6 +230,8 @@ export function toDownloadDisplayItem(record: DownloadRecord): DownloadDisplayIt
     mode: record.mode,
     qualityLabel: record.qualityLabel,
     fileUri: record.fileUri,
+    thumbnailUrl: record.thumbnailUrl ?? null,
+    durationSeconds: record.durationSeconds ?? null,
     status: record.status,
     errorMessage: record.errorMessage,
     createdAt: record.createdAt,
@@ -228,6 +246,16 @@ export function createHistoryRepository(db: SqlExecutor): HistoryRepository {
   return {
     async initSchema(): Promise<void> {
       await db.execAsync(CREATE_DOWNLOADS_TABLE_SQL);
+      for (const alterSql of [
+        "ALTER TABLE downloads ADD COLUMN thumbnailUrl TEXT;",
+        "ALTER TABLE downloads ADD COLUMN durationSeconds REAL;",
+      ]) {
+        try {
+          await db.execAsync(alterSql);
+        } catch {
+          // Coluna já existe em bancos atualizados
+        }
+      }
     },
 
     async recordDownload(input: RecordDownloadInput): Promise<DownloadRecord> {
@@ -237,6 +265,8 @@ export function createHistoryRepository(db: SqlExecutor): HistoryRepository {
       const status: DownloadStatus = input.status ?? "queued";
       const qualityLabel = input.qualityLabel ?? null;
       const fileUri = input.fileUri ?? null;
+      const thumbnailUrl = input.thumbnailUrl ?? null;
+      const durationSeconds = input.durationSeconds ?? null;
       const errorMessage = input.errorMessage ?? null;
 
       const result = await db.runAsync(INSERT_DOWNLOAD_SQL, [
@@ -246,6 +276,8 @@ export function createHistoryRepository(db: SqlExecutor): HistoryRepository {
         input.mode,
         qualityLabel,
         fileUri,
+        thumbnailUrl,
+        durationSeconds,
         status,
         errorMessage,
         createdAt,
