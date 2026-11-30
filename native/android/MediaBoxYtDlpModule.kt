@@ -1,6 +1,11 @@
 package com.savano.mediabox
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -14,15 +19,102 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class MediaBoxYtDlpModule(
     reactContext: ReactApplicationContext
 ) : ReactContextBaseJavaModule(reactContext) {
 
+    companion object {
+        private const val DOWNLOAD_CHANNEL_ID = "mediabox_downloads"
+        private const val DOWNLOAD_CHANNEL_NAME = "Downloads"
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
     private val initialized = AtomicBoolean(false)
+    private val notificationCounter = AtomicInteger(1001)
 
     override fun getName(): String = "MediaBoxYtDlp"
+
+    private fun getNotificationManager(): NotificationManager? {
+        return reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+    }
+
+    private fun ensureDownloadChannel(manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (manager.getNotificationChannel(DOWNLOAD_CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    DOWNLOAD_CHANNEL_ID,
+                    DOWNLOAD_CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Progresso e status dos downloads do Media Box"
+                    setShowBadge(false)
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    private fun createNotificationBuilder(): Notification.Builder {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(reactApplicationContext, DOWNLOAD_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(reactApplicationContext)
+        }
+    }
+
+    private fun notifyDownloadProgress(
+        notificationId: Int,
+        title: String,
+        pct: Int,
+        indeterminate: Boolean
+    ) {
+        try {
+            val manager = getNotificationManager() ?: return
+            ensureDownloadChannel(manager)
+            val notification = createNotificationBuilder()
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(if (indeterminate) "Preparando download..." else "Baixando... $pct%")
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setProgress(100, pct.coerceIn(0, 100), indeterminate)
+                .build()
+            manager.notify(notificationId, notification)
+        } catch (_: Exception) {
+            // Ignora falha de permissão/notificação para não interromper o download
+        }
+    }
+
+    private fun notifyDownloadFinished(
+        notificationId: Int,
+        title: String,
+        success: Boolean
+    ) {
+        try {
+            val manager = getNotificationManager() ?: return
+            ensureDownloadChannel(manager)
+            val statusText = if (success) "Download concluído" else "Falha no download"
+            val smallIcon = if (success) {
+                android.R.drawable.stat_sys_download_done
+            } else {
+                android.R.drawable.stat_notify_error
+            }
+            val notification = createNotificationBuilder()
+                .setSmallIcon(smallIcon)
+                .setContentTitle(statusText)
+                .setContentText(title)
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setProgress(0, 0, false)
+                .build()
+            manager.notify(notificationId, notification)
+        } catch (_: Exception) {
+            // Ignora falha de permissão/notificação
+        }
+    }
 
     private fun ensureInitialized() {
         if (initialized.compareAndSet(false, true)) {
@@ -169,7 +261,10 @@ class MediaBoxYtDlpModule(
         val customOutputDir = options.getString("outputDir")
 
         executor.execute {
+            val notificationId = notificationCounter.getAndIncrement()
+            var displayTitle = "Media Box"
             try {
+                notifyDownloadProgress(notificationId, "Preparando download...", 0, indeterminate = true)
                 ensureInitialized()
 
                 val baseDir = if (!customOutputDir.isNullOrBlank()) {
@@ -187,6 +282,8 @@ class MediaBoxYtDlpModule(
                     .trim()
                     .ifEmpty { "media-box" }
                     .take(64)
+                displayTitle = (info.title ?: safeTitle).take(60)
+                notifyDownloadProgress(notificationId, displayTitle, 0, indeterminate = false)
 
                 val request = YoutubeDLRequest(url).apply {
                     addOption("--no-playlist")
@@ -202,8 +299,18 @@ class MediaBoxYtDlpModule(
                     }
                 }
 
+                var lastNotifiedPct = -1
+                var lastNotifiedAtMs = 0L
+
                 YoutubeDL.getInstance().execute(request, null) { progress, etaInSeconds, line ->
                     emitProgress(progress.toDouble(), etaInSeconds, line)
+                    val pct = progress.toInt().coerceIn(0, 100)
+                    val now = System.currentTimeMillis()
+                    if (pct != lastNotifiedPct && (pct == 100 || pct - lastNotifiedPct >= 2 || now - lastNotifiedAtMs >= 500L)) {
+                        lastNotifiedPct = pct
+                        lastNotifiedAtMs = now
+                        notifyDownloadProgress(notificationId, displayTitle, pct, indeterminate = false)
+                    }
                 }
 
                 val downloadedFile = baseDir
@@ -231,8 +338,10 @@ class MediaBoxYtDlpModule(
                     putString("title", info.title ?: safeTitle)
                 }
 
+                notifyDownloadFinished(notificationId, displayTitle, success = true)
                 promise.resolve(result)
             } catch (e: Exception) {
+                notifyDownloadFinished(notificationId, displayTitle, success = false)
                 promise.reject("DOWNLOAD_ERROR", e.message ?: "Erro ao baixar mídia.")
             }
         }

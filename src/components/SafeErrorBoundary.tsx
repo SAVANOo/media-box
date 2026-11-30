@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { colors, fonts, radii } from "../theme/tokens.ts";
 
 interface SafeErrorBoundaryProps {
   children: React.ReactNode;
@@ -60,33 +61,34 @@ export class SafeErrorBoundary extends React.Component<
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0F172A",
+    backgroundColor: colors.bg,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
   },
   title: {
-    color: "#F8FAFC",
-    fontSize: 20,
-    fontWeight: "700",
+    color: colors.text,
+    fontFamily: fonts.display,
+    fontSize: 22,
     marginBottom: 8,
     textAlign: "center",
   },
   message: {
-    color: "#94A3B8",
+    color: colors.muted,
+    fontFamily: fonts.body,
     fontSize: 15,
     marginBottom: 20,
     textAlign: "center",
   },
   button: {
-    backgroundColor: "#38BDF8",
+    backgroundColor: colors.primary,
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: radii.md,
   },
   buttonText: {
-    color: "#0F172A",
+    color: colors.primaryText,
+    fontFamily: fonts.bodyBold,
     fontSize: 15,
-    fontWeight: "700",
   },
 });
