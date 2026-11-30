@@ -12,7 +12,7 @@ const TEST_TARGETS = [
     platform: "YouTube",
     url: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
     required: true,
-    downloadFormat: "worst[ext=mp4]/worst",
+    downloadFormat: "best[ext=mp4]/best",
   },
   {
     platform: "TikTok",

@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { appLogger } from "../observability/logger.ts";
 import { colors, fonts, radii } from "../theme/tokens.ts";
 
 interface SafeErrorBoundaryProps {
@@ -26,8 +27,11 @@ export class SafeErrorBoundary extends React.Component<
     return { hasError: true };
   }
 
-  override componentDidCatch(): void {
-    // Log estruturado privado sem expor detalhes ao usuário final
+  override componentDidCatch(error: Error): void {
+    appLogger.logError("ui_error_boundary", {
+      error,
+      message: "Erro inesperado capturado na interface",
+    });
   }
 
   private handleReset = (): void => {
