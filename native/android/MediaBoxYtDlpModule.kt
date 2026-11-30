@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -123,6 +124,7 @@ class MediaBoxYtDlpModule(
                 FFmpeg.getInstance().init(reactApplicationContext)
             } catch (e: Exception) {
                 initialized.set(false)
+                Log.e("MediaBoxYtDlp", "Falha ao inicializar YoutubeDL/FFmpeg", e)
                 throw e
             }
         }
@@ -240,6 +242,7 @@ class MediaBoxYtDlpModule(
 
                 promise.resolve(result)
             } catch (e: Exception) {
+                Log.e("MediaBoxYtDlp", "Erro em getMediaInfo", e)
                 promise.reject("EXTRACTOR_ERROR", e.message ?: "Erro ao obter informações da mídia.")
             }
         }
@@ -371,6 +374,7 @@ class MediaBoxYtDlpModule(
                 }
                 promise.resolve(result)
             } catch (e: Exception) {
+                Log.e("MediaBoxYtDlp", "Erro em updateYtDlp", e)
                 promise.reject("UPDATE_ERROR", e.message ?: "Erro ao atualizar yt-dlp.")
             }
         }

@@ -73,6 +73,20 @@ function getCircuitMeta(state: CircuitState): {
   }
 }
 
+function formatLocalTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return date.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
 export function AnalyticsTab({
   events = [],
   summary = { experiencesCount: 0, errorsCount: 0 },
@@ -198,7 +212,7 @@ export function AnalyticsTab({
               </Text>
               <Text style={styles.eventMeta}>
                 {ev.category === "technical" ? "Técnico" : "Experiência"} •{" "}
-                {ev.timestamp}
+                {formatLocalTimestamp(ev.timestamp)}
               </Text>
             </View>
           ))

@@ -30,6 +30,11 @@ function withOverridePathCheck(config) {
       "android.overridePathCheck",
       "true"
     );
+    mod.modResults = upsertGradleProperty(
+      mod.modResults,
+      "expo.useLegacyPackaging",
+      "true"
+    );
     return mod;
   });
 }
