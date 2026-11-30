@@ -8,6 +8,8 @@
 | :--- | :--- | :--- | :--- |
 | MB-18 | P2 | Banner discreto de link detectado no clipboard ao abrir o app | Sugere colar link válido de TikTok/X/YouTube sem sobrescrever input sem clique |
 | MB-19 | P2 | Exportar/limpar logs sanitizados direto no modal de Diagnóstico | Botão de copiar/limpar logs na aba `Analytics` |
+| MB-24 | P1 | Virtualizar lista de downloads (`FlatList`) + deduplicação de buscas em voo | Performance estável com 200+ itens no histórico |
+| MB-25 | P1 | Botão cancelar download/busca em voo (`YoutubeDL.destroyProcessById`) | Usuário interrompe extração lenta imediatamente |
 | MB-11 | P2 | Publicar primeira release v0.1.0 via `gh release` e cadastrar na Savano Store (`Rule 2.2`–`Rule 2.3`) | Configurar `../media-box-keys/keystore.properties` + `release.keystore`, rodar `scripts/build-mobile-release.ps1` e publicar na Savano Store quando decidir abrir o repositório (`Rule 3.11`) |
 
 ## Em Progresso
@@ -40,3 +42,4 @@
 | MB-20 | P0 | Style Guide `Obsidian Emerald`, fontes customizadas, logo animada e 3 abas | `src/theme/tokens.ts`, `AnimatedBrandLogo`, `Space Grotesk` + `Plus Jakarta Sans` e 3 abas |
 | MB-21 | P1 | Notificação de progresso de download no Android | `NotificationChannel` e barra de progresso em `MediaBoxYtDlpModule.kt` compilados via Gradle |
 | MB-22 | P0 | Bateria real de testes de download (`yt-dlp`) | `scripts/test-real-downloads.mjs` validado com `yt-dlp` `v2026.11.23` |
+| MB-23 | P0 | Timeouts explícitos, `--no-playlist`, `--force-ipv4`, pool isolado e cache TTL 10min | Sem loading infinito em URLs com playlist/IPv6 e concorrência isolada de `updateYtDlp` |

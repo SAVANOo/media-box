@@ -210,11 +210,42 @@ const CIRCUIT_OPEN_MESSAGE =
 /**
  * Wrapper seguro sobre o módulo nativo Android `MediaBoxYtDlp`.
  */
+const GET_INFO_TIMEOUT_MS = 25_000;
+const DOWNLOAD_TIMEOUT_MS = 300_000;
+const UPDATE_TIMEOUT_MS = 30_000;
+const INFO_CACHE_TTL_MS = 10 * 60 * 1000;
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new MediaExtractorError(timeoutMessage));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export class NativeMediaExtractor implements MediaExtractorProvider {
   private readonly injectedModule?: NativeMediaBoxYtDlpModule;
   private readonly injectedEmitter?: NativeEventEmitterLike;
   private readonly circuitBreaker: PlatformCircuitBreaker;
   private readonly logger: AppLogger;
+  private readonly infoCache = new Map<
+    string,
+    { info: MediaInfo; expiresAt: number }
+  >();
 
   constructor(
     nativeModule?: NativeMediaBoxYtDlpModule,
@@ -256,10 +287,23 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
       throw new MediaExtractorError(CIRCUIT_OPEN_MESSAGE);
     }
 
+    const cached = this.infoCache.get(urlCheck.url);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.info;
+    }
+
     try {
       const { nativeModule } = await this.getBridge();
-      const rawInfo = await nativeModule.getMediaInfo(urlCheck.url);
+      const rawInfo = await withTimeout(
+        nativeModule.getMediaInfo(urlCheck.url),
+        GET_INFO_TIMEOUT_MS,
+        "A busca demorou mais que o esperado. Tente novamente."
+      );
       const parsed = MediaInfoSchema.parse(rawInfo);
+      this.infoCache.set(urlCheck.url, {
+        info: parsed,
+        expiresAt: Date.now() + INFO_CACHE_TTL_MS,
+      });
       this.circuitBreaker.recordSuccess(urlCheck.platform);
       this.logger.logExperience("media_info_loaded", {
         platform: urlCheck.platform,
@@ -311,10 +355,14 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
             })
           : undefined;
 
-      const rawResult = await nativeModule.downloadMedia({
-        ...options,
-        ...(params.outputDir ? { outputDir: params.outputDir } : {}),
-      });
+      const rawResult = await withTimeout(
+        nativeModule.downloadMedia({
+          ...options,
+          ...(params.outputDir ? { outputDir: params.outputDir } : {}),
+        }),
+        DOWNLOAD_TIMEOUT_MS,
+        "O download demorou mais que o limite esperado. Tente novamente."
+      );
       const parsed = DownloadResultSchema.parse(rawResult);
       this.circuitBreaker.recordSuccess(urlCheck.platform);
       this.logger.logExperience("download_completed", {
@@ -341,7 +389,11 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
   async updateYtDlp(): Promise<YtDlpUpdateResult> {
     try {
       const { nativeModule } = await this.getBridge();
-      const rawUpdate = await nativeModule.updateYtDlp();
+      const rawUpdate = await withTimeout(
+        nativeModule.updateYtDlp(),
+        UPDATE_TIMEOUT_MS,
+        "A atualização do extrator demorou mais que o esperado. Tente novamente."
+      );
       return YtDlpUpdateResultSchema.parse(rawUpdate);
     } catch (error) {
       throw new MediaExtractorError(mapExtractorError(error));

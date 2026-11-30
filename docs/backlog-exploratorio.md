@@ -42,3 +42,10 @@ Mapeamento pós-MVP para elevar confiabilidade, observabilidade, testes e experi
 - **Observabilidade (Erro vs. Experiência):** substituir comentários stub no `SafeErrorBoundary` e descartes em `mapExtractorError` por um logger estruturado privado (`src/observability/logger.ts`), separando eventos de `experience` (fluxo normal do usuário) de `error` (falha técnica sanitizada, sem PII/stack trace na UI).
 - **Identidade visual & Atalho Desktop:** criar logo/ícone oficial do Media Box (`.png` + `.ico`) e scripts `scripts/install-desktop-shortcut.ps1` + `scripts/launch-media-box.ps1` seguindo o padrão do `savano-store`.
 - **UX de Download:** suporte a MP3 além de M4A, botão "Abrir/Compartilhar" após baixar, detecção opcional de link no clipboard ao focar o app e modal de diagnóstico local ("Saúde do App").
+
+## 6. Frente de Performance, Timeouts & Fallback (Fase 3)
+Diagnóstico em emulador Android revelou travamentos quando links contêm parâmetros de playlist (`&list=RD...`) ou quando `updateYtDlp()` concorre na mesma fila de thread de `getMediaInfo()`:
+- **Timeouts explícitos:** `25s` em `getMediaInfo`, `30s` em `updateYtDlp` e `300s` em `downloadMedia` na camada JS (`withTimeout`) + `--socket-timeout 15 --retries 2 --force-ipv4 --no-playlist` no nativo, impedindo skeleton/loading infinito.
+- **Isolamento de filas nativas:** separar `updateExecutor` do pool `executor` (2 threads) com `ensureInitialized()` `@Synchronized` para que auto-checks de atualização nunca bloqueiem buscas do usuário.
+- **Cache em memória de metadados (TTL 10 min):** evitar re-extração de Python/rede quando o usuário troca entre Vídeo/Áudio ou busca o mesmo link novamente.
+- **Próximos ganhos mapeados (`MB-24`, `MB-25`):** virtualização da lista de downloads com `FlatList` para históricos grandes e botão de cancelamento ativo de processo em andamento (`YoutubeDL.destroyProcessById`).
