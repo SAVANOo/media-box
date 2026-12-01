@@ -117,6 +117,7 @@ export default function App() {
     useState<TelemetryQueueRepository | null>(null);
   const [telemetryEnabled, setTelemetryEnabled] = useState(false);
   const [telemetryEndpoint, setTelemetryEndpoint] = useState("");
+  const [telemetryKey, setTelemetryKey] = useState("");
   const [telemetryPendingCount, setTelemetryPendingCount] = useState(0);
   const [syncingTelemetry, setSyncingTelemetry] = useState(false);
   const [telemetryStatusMessage, setTelemetryStatusMessage] = useState<
@@ -207,7 +208,8 @@ export default function App() {
       queueRepo: TelemetryQueueRepository | null,
       endpoint: string,
       enabled: boolean,
-      interactive = false
+      interactive = false,
+      apiKey?: string
     ) => {
       if (!queueRepo || !enabled) {
         return;
@@ -232,7 +234,9 @@ export default function App() {
         const ids = pending.map((item) => item.eventId);
         const result = await sendTelemetryBatch(
           urlCheck.url,
-          pending.map((item) => item.payload)
+          pending.map((item) => item.payload),
+          fetch,
+          apiKey
         );
         if (result.ok) {
           await queueRepo.markSent(ids);
@@ -268,15 +272,17 @@ export default function App() {
         const enabledVal = (await queue.getSetting("telemetry_enabled")) === "1";
         const endpointVal =
           (await queue.getSetting("telemetry_endpoint")) ?? "";
+        const keyVal = (await queue.getSetting("telemetry_key")) ?? "";
         const pendingCount = await queue.countPending();
         if (!mounted) {
           return;
         }
         setTelemetryEnabled(enabledVal);
         setTelemetryEndpoint(endpointVal);
+        setTelemetryKey(keyVal);
         setTelemetryPendingCount(pendingCount);
         if (enabledVal && endpointVal) {
-          void syncTelemetryQueue(queue, endpointVal, true, false);
+          void syncTelemetryQueue(queue, endpointVal, true, false, keyVal);
         }
       })
       .catch(() => {
@@ -311,6 +317,7 @@ export default function App() {
       try {
         const parsed = new URL(rawUrl);
         const endpointParam = parsed.searchParams.get("endpoint") ?? "";
+        const keyParam = parsed.searchParams.get("key") ?? "";
         const urlCheck = validateTelemetryEndpoint(endpointParam);
         if (!urlCheck.ok) {
           showDialog("Link inválido", urlCheck.error);
@@ -318,12 +325,20 @@ export default function App() {
         }
         setTelemetryEnabled(true);
         setTelemetryEndpoint(urlCheck.url);
+        setTelemetryKey(keyParam);
         setActiveTab("analytics");
         setTelemetryStatusMessage("Endpoint configurado via QR Code.");
         if (telemetryQueue) {
           void telemetryQueue.setSetting("telemetry_enabled", "1");
           void telemetryQueue.setSetting("telemetry_endpoint", urlCheck.url);
-          void syncTelemetryQueue(telemetryQueue, urlCheck.url, true, true);
+          void telemetryQueue.setSetting("telemetry_key", keyParam);
+          void syncTelemetryQueue(
+            telemetryQueue,
+            urlCheck.url,
+            true,
+            true,
+            keyParam
+          );
         }
         showDialog(
           "Diagnóstico remoto ativado",
@@ -604,7 +619,8 @@ export default function App() {
                       telemetryQueue,
                       telemetryEndpoint,
                       telemetryEnabled,
-                      true
+                      true,
+                      telemetryKey
                     )
                   }
                 />

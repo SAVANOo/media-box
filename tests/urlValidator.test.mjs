@@ -130,3 +130,21 @@ test("validateMediaUrl aceita links oficiais do Instagram (Reels/Posts)", () => 
     }
   }
 });
+
+test("validateMediaUrl remove parâmetros de rastreamento (si, igsh, utm_*)", () => {
+  const yt = validateMediaUrl(
+    "https://youtu.be/Z3_jY015bsE?si=tracking123&utm_source=share"
+  );
+  assert.equal(yt.ok, true);
+  if (yt.ok) {
+    assert.equal(yt.url, "https://youtu.be/Z3_jY015bsE");
+  }
+
+  const ig = validateMediaUrl(
+    "https://www.instagram.com/reel/abc123/?igsh=xyz999"
+  );
+  assert.equal(ig.ok, true);
+  if (ig.ok) {
+    assert.equal(ig.url, "https://www.instagram.com/reel/abc123/");
+  }
+});

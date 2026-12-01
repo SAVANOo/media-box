@@ -6,7 +6,7 @@
 
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
-| MB-18 | P2 | Banner discreto de link detectado no clipboard ao abrir o app | Sugere colar link válido de TikTok/X/YouTube sem sobrescrever input sem clique |
+| — | — | — | — |
 
 ## Em Progresso
 
@@ -35,6 +35,12 @@
 | MB-19 | P2 | Exportar/limpar logs sanitizados direto na aba `Analytics` (Telemetria Fase 1) | Botões **Copiar** (JSON sanitizado via `expo-clipboard`) e **Limpar** (`appLogger.clear()`) na aba `Analytics` |
 | MB-28 | P2 | Fila offline de telemetria sanitizada para servidor/túnel local (Telemetria Fase 2) | `telemetry_queue` no SQLite (`telemetryQueue.ts`), `telemetryClient.ts` (HTTPS + anti-SSRF + timeout `3s`), opt-in na aba `Analytics`, `scripts/telemetry-receiver.mjs` e 4 testes `node --test` |
 | MB-30 | P1 | Botão **Direto** (pula `getMediaInfo` e baixa na melhor qualidade) + benchmark real no emulador | `HomeScreen.tsx` + `MediaBoxYtDlpModule.kt` (`--concurrent-fragments 4`, skip `getInfo` duplicado) |
+| MB-18 | P2 | Banner discreto de link detectado no clipboard ao abrir o app | `HomeScreen.tsx` sugere colar link válido sem sobrescrever input sem clique |
+| MB-31 | P1 | Limpeza automática do cache temporário após `saveToDownloads` e órfãos na inicialização | `MediaBoxYtDlpModule.kt` (`pruneOrphanedCacheFiles` + delete pós-cópia) |
+| MB-32 | P0 | Cancelamento robusto de download (mesmo após limpar link) + `onNewIntent` no `MainActivity.kt` | `handleCancelDownload` + `MainActivity.kt` (`onNewIntent`) |
+| MB-33 | P1 | Remover parâmetros de rastreamento (`si`, `igsh`, `utm_*`) no `urlValidator.ts` | 1 novo teste em `urlValidator.test.mjs` |
+| MB-34 | P1 | Modal escuro de resultado do download + seletor `M4A / MP3` + tamanho estimado + dica de share + multisseleção com checkbox e `Limpar` por filtro | `HomeScreen.tsx` + `DownloadsTab.tsx` + `--write-info-json` para capa/título no `Direto` |
+| MB-35 | P1 | Chave efêmera `X-MediaBox-Key` no QR Code, corte de trecho (`--download-sections`) e `mediaCache.ts` SQLite | `start-telemetry.ps1`, `telemetry-receiver.mjs`, `telemetryClient.ts`, `mediaCache.ts` e `46` testes `node --test` |
 | MB-12 | P0 | Implementar logger estruturado privado diferenciando `error` vs `experience` | `src/observability/logger.ts` integrado ao `NativeMediaExtractor`, `SafeErrorBoundary` e `AnalyticsTab` (6 testes passando) |
 | MB-13 | P0 | Implementar Circuit Breaker por plataforma (`tiktok`, `twitter`, `youtube`) | `src/services/circuitBreaker.ts` integrado ao `NativeMediaExtractor` e `AnalyticsTab` (6 testes passando) |
 | MB-14 | P0 | Criar script `doctor` somente-leitura e healthcheck interno | `npm run doctor` (`10 OK, 0 WARN, 0 FAIL`) + `src/services/healthcheck.ts` (3 testes passando) |

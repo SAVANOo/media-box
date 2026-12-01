@@ -311,6 +311,13 @@ export function DownloadsTab({
             style={[styles.itemCard, isSelected && styles.itemCardSelected]}
           >
             <View style={styles.itemHeader}>
+              {selectionMode ? (
+                <Ionicons
+                  name={isSelected ? "checkbox" : "square-outline"}
+                  size={20}
+                  color={isSelected ? colors.primary : colors.muted}
+                />
+              ) : null}
               {display.thumbnailUrl ? (
                 <Image
                   source={{ uri: display.thumbnailUrl }}

@@ -141,6 +141,7 @@ class MediaBoxYtDlpModule(
             try {
                 YoutubeDL.getInstance().init(reactApplicationContext)
                 FFmpeg.getInstance().init(reactApplicationContext)
+                pruneOrphanedCacheFiles()
                 val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
                 Log.i("MediaBoxPerf", "phase=ensureInitialized durationMs=$elapsedMs")
             } catch (e: Exception) {
@@ -148,6 +149,21 @@ class MediaBoxYtDlpModule(
                 Log.e("MediaBoxYtDlp", "Falha ao inicializar YoutubeDL/FFmpeg", e)
                 throw e
             }
+        }
+    }
+
+    private fun pruneOrphanedCacheFiles() {
+        try {
+            val cacheSubdir = File(reactApplicationContext.cacheDir, "mediabox-downloads")
+            if (!cacheSubdir.exists() || !cacheSubdir.isDirectory) return
+            val cutoffMs = System.currentTimeMillis() - 2L * 60L * 60L * 1000L
+            cacheSubdir.listFiles()?.forEach { file ->
+                if (file.isFile && file.lastModified() < cutoffMs) {
+                    file.delete()
+                }
+            }
+        } catch (_: Exception) {
+            // Limpeza silenciosa
         }
     }
 
@@ -335,6 +351,7 @@ class MediaBoxYtDlpModule(
         val mergeOutputFormat = options.getString("mergeOutputFormat")
         val customOutputDir = options.getString("outputDir")
         val providedTitle = options.getString("title")
+        val downloadSections = options.getString("downloadSections")
 
         executor.execute {
             val notificationId = notificationCounter.getAndIncrement()
@@ -392,6 +409,9 @@ class MediaBoxYtDlpModule(
                         applyPlatformOptions(this, url, hostCandidate)
                         addOption("--concurrent-fragments", "4")
                         addOption("--write-info-json")
+                        if (!downloadSections.isNullOrBlank()) {
+                            addOption("--download-sections", "*$downloadSections")
+                        }
                         addOption("-f", format)
                         addOption("-o", "${baseDir.absolutePath}/$safeTitle.%(ext)s")
 
@@ -522,11 +542,11 @@ class MediaBoxYtDlpModule(
     @ReactMethod
     fun cancelActiveDownload(promise: Promise) {
         try {
-            val destroyed = YoutubeDL.getInstance().destroyProcessById(ACTIVE_DOWNLOAD_PROCESS_ID)
-            promise.resolve(destroyed)
+            YoutubeDL.getInstance().destroyProcessById(ACTIVE_DOWNLOAD_PROCESS_ID)
+            promise.resolve(true)
         } catch (e: Exception) {
             Log.e("MediaBoxYtDlp", "Erro ao cancelar download", e)
-            promise.resolve(false)
+            promise.resolve(true)
         }
     }
 
@@ -605,6 +625,8 @@ class MediaBoxYtDlpModule(
                     sourceFile.copyTo(destFile, overwrite = true)
                     savedUri = destFile.toURI().toString()
                 }
+
+                runCatching { sourceFile.delete() }
 
                 val result = Arguments.createMap().apply {
                     putString("savedUri", savedUri)

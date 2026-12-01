@@ -36,7 +36,11 @@ export interface YtDlpOptions {
 export interface NativeMediaBoxYtDlpModule {
   getMediaInfo(url: string): Promise<unknown>;
   downloadMedia(
-    options: YtDlpOptions & { outputDir?: string; title?: string }
+    options: YtDlpOptions & {
+      outputDir?: string;
+      title?: string;
+      downloadSections?: string;
+    }
   ): Promise<unknown>;
   updateYtDlp(): Promise<unknown>;
   cancelActiveDownload?: () => Promise<boolean>;
@@ -62,7 +66,8 @@ export class MediaExtractorError extends Error {
 export function buildYtDlpOptions(
   url: string,
   mode: DownloadMode,
-  formatId?: string
+  formatId?: string,
+  audioFormat: "m4a" | "mp3" = "m4a"
 ): YtDlpOptions {
   const urlCheck = validateMediaUrl(url);
   if (!urlCheck.ok) {
@@ -89,7 +94,7 @@ export function buildYtDlpOptions(
       mode: "audio",
       format: sanitizedFormatId ?? "bestaudio/best",
       extractAudio: true,
-      audioFormat: "m4a",
+      audioFormat,
       noPlaylist: true,
       noWarnings: true,
     };
@@ -346,7 +351,12 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
       throw new MediaExtractorError(urlCheck.error);
     }
 
-    const options = buildYtDlpOptions(urlCheck.url, params.mode, params.formatId);
+    const options = buildYtDlpOptions(
+      urlCheck.url,
+      params.mode,
+      params.formatId,
+      params.audioFormat
+    );
 
     if (!this.circuitBreaker.canExecute(urlCheck.platform)) {
       this.logger.logError("circuit_breaker_open", {
@@ -379,6 +389,9 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
           ...options,
           ...(params.outputDir ? { outputDir: params.outputDir } : {}),
           ...(cachedTitle ? { title: cachedTitle } : {}),
+          ...(params.downloadSections?.trim()
+            ? { downloadSections: params.downloadSections.trim() }
+            : {}),
         }),
         DOWNLOAD_TIMEOUT_MS,
         "O download demorou mais que o limite esperado. Tente novamente."

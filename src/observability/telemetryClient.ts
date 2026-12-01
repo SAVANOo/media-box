@@ -112,7 +112,8 @@ export type TelemetrySendResult =
 export async function sendTelemetryBatch(
   endpointUrl: string,
   events: TelemetryEventPayload[],
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  apiKey?: string
 ): Promise<TelemetrySendResult> {
   if (events.length === 0) {
     return { ok: true, sentCount: 0 };
@@ -132,7 +133,10 @@ export async function sendTelemetryBatch(
   try {
     const response = await fetchImpl(urlCheck.url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(apiKey ? { "X-MediaBox-Key": apiKey } : {}),
+      },
       body: JSON.stringify(batchCheck.data),
       signal: controller.signal,
     });

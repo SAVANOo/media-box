@@ -6,6 +6,7 @@
 import http from "node:http";
 
 const PORT = Number(process.env.PORT ?? 4789);
+const TELEMETRY_KEY = process.env.TELEMETRY_KEY ?? "";
 const MAX_BODY_BYTES = 64 * 1024;
 const seenEventIds = new Set();
 
@@ -21,6 +22,11 @@ function writeJson(res, statusCode, body) {
 const server = http.createServer((req, res) => {
   if (req.method !== "POST" || req.url !== "/telemetry") {
     writeJson(res, 404, { error: "Not found" });
+    return;
+  }
+
+  if (TELEMETRY_KEY && req.headers["x-mediabox-key"] !== TELEMETRY_KEY) {
+    writeJson(res, 401, { error: "Unauthorized" });
     return;
   }
 

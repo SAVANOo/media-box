@@ -61,6 +61,8 @@ export interface DownloadMediaParams {
   url: string;
   mode: DownloadMode;
   formatId?: string;
+  audioFormat?: "m4a" | "mp3";
+  downloadSections?: string;
   title?: string;
   outputDir?: string;
   onProgress?: (progress: DownloadProgress) => void;

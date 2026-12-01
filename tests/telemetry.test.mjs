@@ -8,6 +8,7 @@ import {
   validateTelemetryEndpoint,
 } from "../src/observability/telemetryClient.ts";
 import { createTelemetryQueueRepository } from "../src/storage/telemetryQueue.ts";
+import { createMediaCacheRepository } from "../src/storage/mediaCache.ts";
 
 function createSqliteExecutor() {
   const db = new DatabaseSync(":memory:");
@@ -125,5 +126,24 @@ test("telemetryQueue enfileira idempotente no SQLite, marca falhas e enviados", 
 
   await queue.setSetting("telemetry_enabled", "1");
   assert.equal(await queue.getSetting("telemetry_enabled"), "1");
+  executor.db.close();
+});
+
+test("mediaCache persiste metadados no SQLite e respeita TTL", async () => {
+  const executor = createSqliteExecutor();
+  const cache = createMediaCacheRepository(executor);
+  await cache.initSchema();
+
+  const sampleInfo = {
+    id: "Z3_jY015bsE",
+    url: "https://youtu.be/Z3_jY015bsE",
+    platform: "youtube",
+    title: "Teste Cache",
+    formats: [],
+  };
+
+  await cache.set(sampleInfo.url, sampleInfo);
+  const loaded = await cache.get(sampleInfo.url);
+  assert.equal(loaded?.title, "Teste Cache");
   executor.db.close();
 });

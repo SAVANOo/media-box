@@ -190,6 +190,31 @@ const MediaUrlSchema = z
     }
   });
 
+const TRACKING_QUERY_PARAMS = new Set([
+  "si",
+  "is",
+  "igsh",
+  "igshid",
+  "fbclid",
+  "feature",
+  "pp",
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_term",
+  "utm_content",
+]);
+
+function stripTrackingParams(parsedUrl: URL): URL {
+  const cleaned = new URL(parsedUrl.toString());
+  for (const key of Array.from(cleaned.searchParams.keys())) {
+    if (TRACKING_QUERY_PARAMS.has(key.toLowerCase())) {
+      cleaned.searchParams.delete(key);
+    }
+  }
+  return cleaned;
+}
+
 /**
  * Valida e sanitiza uma URL colada ou compartilhada, garantindo HTTPS,
  * bloqueio anti-SSRF (Rule 4.3) e restrição às plataformas suportadas.
@@ -235,9 +260,11 @@ export function validateMediaUrl(rawInput: string): UrlValidationResult {
     };
   }
 
+  const cleanedUrl = stripTrackingParams(parsedUrl);
+
   return {
     ok: true,
-    url: parsedUrl.toString(),
+    url: cleanedUrl.toString(),
     platform,
   };
 }

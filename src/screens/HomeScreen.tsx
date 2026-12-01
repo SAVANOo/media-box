@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -22,6 +23,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { AnimatedBrandLogo } from "../components/AnimatedBrandLogo.tsx";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { SkeletonCard } from "../components/SkeletonCard.tsx";
 import {
   buildQualityOptions,
@@ -87,8 +89,12 @@ export function HomeScreen({
   const extractor = externalExtractor ?? defaultExtractor;
 
   const urlInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const cancelRequestedRef = useRef(false);
   const [urlInput, setUrlInput] = useState("");
   const [mode, setMode] = useState<DownloadMode>("video");
+  const [audioFormat, setAudioFormat] = useState<"m4a" | "mp3">("m4a");
+  const [showSectionInput, setShowSectionInput] = useState(false);
+  const [downloadSections, setDownloadSections] = useState("");
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
   const [selectedFormatId, setSelectedFormatId] = useState<string | undefined>(
     undefined
@@ -96,9 +102,16 @@ export function HomeScreen({
   const [loadingInfo, setLoadingInfo] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [completedModal, setCompletedModal] = useState<{
+    title: string;
+    savedUri: string;
+    albumName: string;
+  } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [lastSavedUri, setLastSavedUri] = useState<string | null>(null);
+  const [clipboardBanner, setClipboardBanner] = useState<{
+    url: string;
+    platform: string;
+  } | null>(null);
   const [showAllQualities, setShowAllQualities] = useState(false);
 
   const updateDownloading = useCallback(
@@ -114,8 +127,7 @@ export function HomeScreen({
       Keyboard.dismiss();
       const targetUrl = rawUrl ?? urlInput;
       setErrorMessage(null);
-      setStatusMessage(null);
-      setLastSavedUri(null);
+      setCompletedModal(null);
 
       const validation = validateMediaUrl(targetUrl);
       if (!validation.ok) {
@@ -153,9 +165,40 @@ export function HomeScreen({
 
   useShareIntent(handleSharedUrl);
 
+  useEffect(() => {
+    let active = true;
+    async function checkClipboardBanner() {
+      try {
+        const text = await Clipboard.getStringAsync();
+        if (!active || !text) {
+          return;
+        }
+        const check = validateMediaUrl(text);
+        if (check.ok && check.url !== urlInput.trim()) {
+          setClipboardBanner({ url: check.url, platform: check.platform });
+        } else {
+          setClipboardBanner(null);
+        }
+      } catch {
+        // Ignora erro silencioso ao ler clipboard
+      }
+    }
+    void checkClipboardBanner();
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void checkClipboardBanner();
+      }
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
+  }, [urlInput]);
+
   const handlePasteClipboard = useCallback(async () => {
     Keyboard.dismiss();
     setErrorMessage(null);
+    setClipboardBanner(null);
     try {
       const text = await Clipboard.getStringAsync();
       if (!text.trim()) {
@@ -167,6 +210,14 @@ export function HomeScreen({
       setErrorMessage("Não foi possível ler a área de transferência.");
     }
   }, []);
+
+  const handleCancelDownload = useCallback(() => {
+    cancelRequestedRef.current = true;
+    updateDownloading(false);
+    setProgress(null);
+    setErrorMessage("Download cancelado.");
+    void extractor.cancelActiveDownload();
+  }, [extractor, updateDownloading]);
 
   const qualityOptions: QualityOption[] = useMemo(() => {
     if (!mediaInfo) {
@@ -206,9 +257,9 @@ export function HomeScreen({
         setSelectedFormatId(undefined);
       }
 
+      cancelRequestedRef.current = false;
       setErrorMessage(null);
-      setStatusMessage(null);
-      setLastSavedUri(null);
+      setCompletedModal(null);
       updateDownloading(true);
       setProgress({
         progress: 0,
@@ -256,10 +307,18 @@ export function HomeScreen({
           url: validation.url,
           mode: targetMode,
           formatId: retryRecord || directMode ? undefined : selectedFormatId,
+          audioFormat: targetMode === "audio" ? audioFormat : undefined,
+          downloadSections: showSectionInput ? downloadSections : undefined,
           onProgress: (prog: DownloadProgress) => {
-            setProgress(prog);
+            if (!cancelRequestedRef.current) {
+              setProgress(prog);
+            }
           },
         });
+
+        if (cancelRequestedRef.current) {
+          return;
+        }
 
         const saved = await saveMediaToDeviceLibrary(
           result.filePath,
@@ -276,11 +335,26 @@ export function HomeScreen({
           await onHistoryUpdated?.();
         }
 
-        setLastSavedUri(saved.savedUri);
-        setStatusMessage(
-          `Salvo na galeria (${saved.albumName}): ${result.title}`
-        );
+        setCompletedModal({
+          title: result.title,
+          savedUri: saved.savedUri,
+          albumName: saved.albumName,
+        });
       } catch (error) {
+        if (cancelRequestedRef.current) {
+          setErrorMessage("Download cancelado.");
+          if (historyRepo && recordId !== undefined) {
+            try {
+              await historyRepo.updateStatus(recordId, "failed", {
+                errorMessage: "Download cancelado pelo usuário.",
+              });
+              await onHistoryUpdated?.();
+            } catch {
+              // Ignora
+            }
+          }
+          return;
+        }
         const friendlyError = mapExtractorError(error);
         setErrorMessage(friendlyError);
         if (historyRepo && recordId !== undefined) {
@@ -299,6 +373,8 @@ export function HomeScreen({
       }
     },
     [
+      audioFormat,
+      downloadSections,
       extractor,
       historyRepo,
       mediaInfo,
@@ -306,6 +382,7 @@ export function HomeScreen({
       onHistoryUpdated,
       qualityOptions,
       selectedFormatId,
+      showSectionInput,
       updateDownloading,
       urlInput,
     ]
@@ -374,14 +451,37 @@ export function HomeScreen({
                 setMediaInfo(null);
                 setSelectedFormatId(undefined);
                 setErrorMessage(null);
-                setStatusMessage(null);
-                setLastSavedUri(null);
+                setCompletedModal(null);
               }}
               style={styles.iconActionBtn}
             >
               <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
+
+          {clipboardBanner ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Colar link detectado da área de transferência"
+              onPress={() => {
+                setUrlInput(clipboardBanner.url);
+                setClipboardBanner(null);
+              }}
+              style={styles.clipboardBanner}
+            >
+              <Ionicons
+                name="clipboard-outline"
+                size={15}
+                color={colors.primary}
+              />
+              <Text style={styles.clipboardBannerText} numberOfLines={1}>
+                Link do{" "}
+                {PLATFORM_LABELS[clipboardBanner.platform] ??
+                  clipboardBanner.platform}{" "}
+                detectado — Colar
+              </Text>
+            </Pressable>
+          ) : null}
 
           <View style={styles.modeRow}>
             <Pressable
@@ -438,6 +538,63 @@ export function HomeScreen({
               </Text>
             </Pressable>
           </View>
+
+          {mode === "audio" ? (
+            <View style={styles.subOptionsRow}>
+              {(["m4a", "mp3"] as const).map((fmt) => {
+                const active = audioFormat === fmt;
+                return (
+                  <Pressable
+                    key={fmt}
+                    accessibilityRole="button"
+                    onPress={() => setAudioFormat(fmt)}
+                    style={[
+                      styles.subOptionChip,
+                      active && styles.subOptionChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.subOptionText,
+                        active && styles.subOptionTextActive,
+                      ]}
+                    >
+                      {fmt === "m4a" ? "M4A (original)" : "MP3 (compatível)"}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowSectionInput((prev) => !prev)}
+            style={styles.trimToggleRow}
+          >
+            <Ionicons
+              name="cut-outline"
+              size={14}
+              color={showSectionInput ? colors.primary : colors.muted}
+            />
+            <Text style={styles.trimToggleText}>
+              {showSectionInput
+                ? "Ocultar corte de trecho"
+                : "Cortar trecho (opcional)"}
+            </Text>
+          </Pressable>
+
+          {showSectionInput ? (
+            <TextInput
+              style={styles.trimInput}
+              placeholder="Ex: 00:30-01:15"
+              placeholderTextColor={colors.muted}
+              value={downloadSections}
+              onChangeText={setDownloadSections}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          ) : null}
 
           <View style={styles.actionButtonsRow}>
             <Pressable
@@ -500,15 +657,7 @@ export function HomeScreen({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cancelar download em andamento"
-                onPress={() => {
-                  void extractor.cancelActiveDownload().then((cancelled) => {
-                    if (cancelled) {
-                      setErrorMessage("Download cancelado.");
-                      updateDownloading(false);
-                      setProgress(null);
-                    }
-                  });
-                }}
+                onPress={handleCancelDownload}
                 style={styles.cancelBtn}
               >
                 <Ionicons
@@ -528,26 +677,17 @@ export function HomeScreen({
           </View>
         ) : null}
 
-        {statusMessage ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{statusMessage}</Text>
-            {lastSavedUri && onShareFile ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Abrir ou compartilhar mídia salva"
-                onPress={() => void onShareFile(lastSavedUri)}
-                style={styles.shareSavedBtn}
-              >
-                <Ionicons
-                  name="share-social-outline"
-                  size={16}
-                  color={colors.primaryText}
-                />
-                <Text style={styles.shareSavedBtnText}>
-                  Abrir / Compartilhar
-                </Text>
-              </Pressable>
-            ) : null}
+        {!mediaInfo && !loadingInfo && !downloading ? (
+          <View style={styles.emptyHintCard}>
+            <Ionicons
+              name="share-social-outline"
+              size={18}
+              color={colors.primary}
+            />
+            <Text style={styles.emptyHintText}>
+              Dica: você também pode compartilhar um vídeo direto do YouTube,
+              TikTok, Instagram ou X para o Media Box.
+            </Text>
           </View>
         ) : null}
 
@@ -647,7 +787,16 @@ export function HomeScreen({
                 <Text style={styles.primaryBtnText}>
                   {downloading
                     ? `Baixando... ${Math.round(progress?.progress ?? 0)}%`
-                    : `Baixar ${mode === "audio" ? "Áudio" : "Vídeo"}`}
+                    : (() => {
+                        const selected = qualityOptions.find(
+                          (o) => o.formatId === selectedFormatId
+                        );
+                        const mb =
+                          selected?.sizeBytes && selected.sizeBytes > 0
+                            ? ` • ~${(selected.sizeBytes / (1024 * 1024)).toFixed(selected.sizeBytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`
+                            : "";
+                        return `Baixar ${mode === "audio" ? "Áudio" : "Vídeo"}${mb}`;
+                      })()}
                 </Text>
               </View>
             </Pressable>
@@ -672,15 +821,7 @@ export function HomeScreen({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Cancelar download em andamento"
-                  onPress={() => {
-                    void extractor.cancelActiveDownload().then((cancelled) => {
-                      if (cancelled) {
-                        setErrorMessage("Download cancelado.");
-                        updateDownloading(false);
-                        setProgress(null);
-                      }
-                    });
-                  }}
+                  onPress={handleCancelDownload}
                   style={styles.cancelBtn}
                 >
                   <Ionicons
@@ -695,6 +836,37 @@ export function HomeScreen({
           </View>
         ) : null}
       </ScrollView>
+
+      <ConfirmDialog
+        visible={completedModal !== null}
+        title="Download concluído"
+        message={
+          completedModal
+            ? `"${completedModal.title}" foi salvo em ${completedModal.albumName} e já está disponível na sua aba Downloads.`
+            : ""
+        }
+        actions={
+          completedModal
+            ? [
+                ...(onShareFile
+                  ? [
+                      {
+                        label: "Abrir / Compartilhar",
+                        variant: "primary" as const,
+                        onPress: () =>
+                          void onShareFile(completedModal.savedUri),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Fechar",
+                  variant: "default" as const,
+                },
+              ]
+            : []
+        }
+        onClose={() => setCompletedModal(null)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -1007,5 +1179,87 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fonts.mono,
     fontSize: 11,
+  },
+  clipboardBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.chipActiveBg,
+  },
+  clipboardBannerText: {
+    flex: 1,
+    color: colors.chipActiveText,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
+  subOptionsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  subOptionChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.inputBg,
+    alignItems: "center",
+  },
+  subOptionChipActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.chipActiveBg,
+  },
+  subOptionText: {
+    color: colors.muted,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
+  subOptionTextActive: {
+    color: colors.chipActiveText,
+  },
+  trimToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    paddingVertical: 2,
+  },
+  trimToggleText: {
+    color: colors.muted,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
+  trimInput: {
+    backgroundColor: colors.inputBg,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.text,
+    fontFamily: fonts.mono,
+    fontSize: 13,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  emptyHintCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+  },
+  emptyHintText: {
+    flex: 1,
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 12,
+    lineHeight: 18,
   },
 });

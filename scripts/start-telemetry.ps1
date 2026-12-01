@@ -19,7 +19,11 @@ if (-not $Cloudflared) {
 }
 
 Write-Host "==> Iniciando receptor local na porta $Port..."
+$KeyBytes = New-Object byte[] 18
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($KeyBytes)
+$SessionKey = ([Convert]::ToBase64String($KeyBytes) -replace '[^a-zA-Z0-9]', '').Substring(0, 20)
 $env:PORT = "$Port"
+$env:TELEMETRY_KEY = $SessionKey
 $ReceiverProc = Start-Process -FilePath "node" -ArgumentList "`"$ReceiverScript`"" -WorkingDirectory $RepoRoot -PassThru -NoNewWindow
 
 try {
@@ -31,7 +35,7 @@ try {
             $BaseUrl = $Matches[1]
             $EndpointUrl = "$BaseUrl/telemetry"
             $Encoded = [System.Uri]::EscapeDataString($EndpointUrl)
-            $DeepLink = "mediabox://telemetry?endpoint=$Encoded"
+            $DeepLink = "mediabox://telemetry?endpoint=$Encoded&key=$SessionKey"
             $ShownQr = $true
 
             Write-Host ""
