@@ -1,4 +1,6 @@
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { colors, fonts, radii } from "../theme/tokens.ts";
 
 export interface ConfirmDialogAction {
@@ -7,10 +9,18 @@ export interface ConfirmDialogAction {
   onPress?: () => void;
 }
 
+export interface ConfirmDialogPreview {
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  thumbnailUrl?: string | null;
+}
+
 interface ConfirmDialogProps {
   visible: boolean;
   title: string;
   message: string;
+  preview?: ConfirmDialogPreview;
   actions: ConfirmDialogAction[];
   onClose: () => void;
 }
@@ -22,9 +32,18 @@ export function ConfirmDialog({
   visible,
   title,
   message,
+  preview,
   actions,
   onClose,
 }: ConfirmDialogProps) {
+  const [thumbFailed, setThumbFailed] = useState(false);
+
+  useEffect(() => {
+    setThumbFailed(false);
+  }, [preview?.thumbnailUrl, visible]);
+
+  const showThumbnail = Boolean(preview?.thumbnailUrl && !thumbFailed);
+
   return (
     <Modal
       visible={visible}
@@ -36,7 +55,47 @@ export function ConfirmDialog({
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.dialogCard} onPress={() => {}}>
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.message}>{message}</Text>
+
+          {preview ? (
+            <View style={styles.previewCard}>
+              <View style={styles.previewThumbWrap}>
+                {showThumbnail && preview.thumbnailUrl ? (
+                  <Image
+                    source={{ uri: preview.thumbnailUrl }}
+                    style={styles.previewThumb}
+                    resizeMode="cover"
+                    onError={() => setThumbFailed(true)}
+                  />
+                ) : (
+                  <Ionicons
+                    name="film-outline"
+                    size={24}
+                    color={colors.primary}
+                  />
+                )}
+              </View>
+
+              <View style={styles.previewInfo}>
+                {preview.badge ? (
+                  <View style={styles.previewBadge}>
+                    <Text style={styles.previewBadgeText}>{preview.badge}</Text>
+                  </View>
+                ) : null}
+                <Text style={styles.previewTitle} numberOfLines={2}>
+                  {preview.title}
+                </Text>
+                {preview.subtitle ? (
+                  <Text style={styles.previewSubtitle} numberOfLines={2}>
+                    {preview.subtitle}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+
+          {message.trim().length > 0 ? (
+            <Text style={styles.message}>{message}</Text>
+          ) : null}
 
           <View style={styles.actionsColumn}>
             {actions.map((action, index) => {
@@ -99,11 +158,65 @@ const styles = StyleSheet.create({
     fontFamily: fonts.display,
     fontSize: 18,
   },
+  previewCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.inputBg,
+  },
+  previewThumbWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewThumb: {
+    width: "100%",
+    height: "100%",
+  },
+  previewInfo: {
+    flex: 1,
+    gap: 4,
+  },
+  previewBadge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: colors.chipActiveBg,
+    marginBottom: 2,
+  },
+  previewBadgeText: {
+    color: colors.chipActiveText,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 11,
+  },
+  previewTitle: {
+    color: colors.text,
+    fontFamily: fonts.bodyBold,
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  previewSubtitle: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+  },
   message: {
     color: colors.muted,
     fontFamily: fonts.body,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 19,
   },
   actionsColumn: {
     marginTop: 6,

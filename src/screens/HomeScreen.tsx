@@ -113,6 +113,8 @@ export function HomeScreen({
     title: string;
     savedUri: string;
     albumName: string;
+    thumbnailUrl: string | null;
+    modeLabel: string;
   } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [clipboardBanner, setClipboardBanner] = useState<{
@@ -373,6 +375,8 @@ export function HomeScreen({
           title: result.title,
           savedUri: saved.savedUri,
           albumName: saved.albumName,
+          thumbnailUrl: result.thumbnailUrl ?? mediaInfo?.thumbnailUrl ?? null,
+          modeLabel: result.mode === "audio" ? "Áudio" : "Vídeo",
         });
       } catch (error) {
         if (cancelRequestedRef.current) {
@@ -905,11 +909,17 @@ export function HomeScreen({
       <ConfirmDialog
         visible={completedModal !== null}
         title="Download concluído"
-        message={
+        preview={
           completedModal
-            ? `"${completedModal.title}" foi salvo em ${completedModal.albumName} e já está disponível na sua aba Downloads.`
-            : ""
+            ? {
+                title: completedModal.title,
+                subtitle: `Salvo em ${completedModal.albumName}`,
+                badge: completedModal.modeLabel,
+                thumbnailUrl: completedModal.thumbnailUrl,
+              }
+            : undefined
         }
+        message="Já está disponível na sua aba Downloads."
         actions={
           completedModal
             ? [
