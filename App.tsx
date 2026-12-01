@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Linking,
+  PermissionsAndroid,
   Platform,
   Pressable,
   StatusBar as RNStatusBar,
@@ -39,6 +40,7 @@ import {
   NativeMediaExtractor,
   mapExtractorError,
 } from "./src/services/mediaExtractor.ts";
+import { checkSavanoStoreUpdate } from "./src/services/storeUpdateCheck.ts";
 import { appLogger } from "./src/observability/logger.ts";
 import {
   sendTelemetryBatch,
@@ -51,6 +53,7 @@ import {
   type DownloadRecord,
   type HistoryRepository,
 } from "./src/storage/historyDb.ts";
+import { openAppMediaCache } from "./src/storage/mediaCache.ts";
 import {
   openAppTelemetryQueue,
   type TelemetryQueueRepository,
@@ -123,6 +126,8 @@ export default function App() {
   const [telemetryStatusMessage, setTelemetryStatusMessage] = useState<
     string | null
   >(null);
+  const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
+  const [appUpdateMessage, setAppUpdateMessage] = useState<string | null>(null);
   const [dialogState, setDialogState] = useState<{
     visible: boolean;
     title: string;
@@ -157,6 +162,11 @@ export default function App() {
     const timer = setTimeout(() => {
       setSplashDone(true);
     }, 1200);
+    if (Platform.OS === "android" && Platform.Version >= 33) {
+      void PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+      ).catch(() => {});
+    }
     return () => {
       clearTimeout(timer);
     };
@@ -198,10 +208,19 @@ export default function App() {
       .catch(() => {
         // Falha silenciosa ao abrir histórico offline
       });
+    void openAppMediaCache()
+      .then((cache) => {
+        if (mounted) {
+          extractor.setPersistentCache(cache);
+        }
+      })
+      .catch(() => {
+        // Cache persistente opcional
+      });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [extractor]);
 
   const syncTelemetryQueue = useCallback(
     async (
@@ -443,6 +462,25 @@ export default function App() {
     }
   }, [extractor]);
 
+  const handleCheckAppUpdate = useCallback(async () => {
+    setCheckingAppUpdate(true);
+    setAppUpdateMessage(null);
+    try {
+      const result = await checkSavanoStoreUpdate();
+      if (result.status === "update_available") {
+        setAppUpdateMessage(
+          `Nova versão v${result.latestVersionName} disponível na Savano Store.`
+        );
+      } else if (result.status === "up_to_date") {
+        setAppUpdateMessage("Você já está na versão mais recente.");
+      } else {
+        setAppUpdateMessage(result.message);
+      }
+    } finally {
+      setCheckingAppUpdate(false);
+    }
+  }, []);
+
   const analyticsSummary: AnalyticsSummary = useMemo(() => {
     const loggerSummary = appLogger.getAnalyticsSummary();
     let completedHistory = 0;
@@ -623,6 +661,9 @@ export default function App() {
                       telemetryKey
                     )
                   }
+                  checkingAppUpdate={checkingAppUpdate}
+                  appUpdateMessage={appUpdateMessage}
+                  onCheckAppUpdate={() => void handleCheckAppUpdate()}
                 />
               </View>
             ) : null}

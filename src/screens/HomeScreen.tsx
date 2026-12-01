@@ -63,6 +63,13 @@ function formatDuration(seconds: number | null | undefined): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+interface QueuedDownloadRequest {
+  url: string;
+  mode: DownloadMode;
+  audioFormat: "m4a" | "mp3";
+  downloadSections?: string;
+}
+
 export interface RetryDownloadRequest {
   record: DownloadRecord;
   nonce: number;
@@ -113,6 +120,9 @@ export function HomeScreen({
     platform: string;
   } | null>(null);
   const [showAllQualities, setShowAllQualities] = useState(false);
+  const [queuedDownloads, setQueuedDownloads] = useState<
+    QueuedDownloadRequest[]
+  >([]);
 
   const updateDownloading = useCallback(
     (value: boolean) => {
@@ -241,14 +251,38 @@ export function HomeScreen({
   }, [mediaInfo, qualityOptions, selectedFormatId]);
 
   const handleDownload = useCallback(
-    async (retryRecord?: DownloadRecord, directMode = false) => {
+    async (
+      retryRecord?: DownloadRecord,
+      directMode = false,
+      queuedItem?: QueuedDownloadRequest
+    ) => {
       Keyboard.dismiss();
       const targetUrl =
-        retryRecord?.url ?? (directMode ? urlInput : (mediaInfo?.url ?? urlInput));
-      const targetMode = retryRecord?.mode ?? mode;
+        queuedItem?.url ??
+        retryRecord?.url ??
+        (directMode ? urlInput : (mediaInfo?.url ?? urlInput));
+      const targetMode = queuedItem?.mode ?? retryRecord?.mode ?? mode;
       const validation = validateMediaUrl(targetUrl);
       if (!validation.ok) {
         setErrorMessage(validation.error);
+        return;
+      }
+
+      if (downloading && !queuedItem && !retryRecord) {
+        setQueuedDownloads((prev) => {
+          if (prev.length >= 5 || prev.some((q) => q.url === validation.url)) {
+            return prev;
+          }
+          return [
+            ...prev,
+            {
+              url: validation.url,
+              mode: targetMode,
+              audioFormat,
+              downloadSections: showSectionInput ? downloadSections : undefined,
+            },
+          ];
+        });
         return;
       }
 
@@ -375,6 +409,7 @@ export function HomeScreen({
     [
       audioFormat,
       downloadSections,
+      downloading,
       extractor,
       historyRepo,
       mediaInfo,
@@ -396,6 +431,16 @@ export function HomeScreen({
     setMode(retryRequest.record.mode);
     void handleDownload(retryRequest.record);
   }, [retryRequest, handleDownload]);
+
+  useEffect(() => {
+    if (!downloading && queuedDownloads.length > 0) {
+      const [nextItem, ...rest] = queuedDownloads;
+      if (nextItem) {
+        setQueuedDownloads(rest);
+        void handleDownload(undefined, true, nextItem);
+      }
+    }
+  }, [downloading, handleDownload, queuedDownloads]);
 
   return (
     <KeyboardAvoidingView
@@ -624,18 +669,38 @@ export function HomeScreen({
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Baixar direto na melhor qualidade"
-              disabled={downloading}
+              accessibilityLabel={
+                downloading
+                  ? "Adicionar link na fila de download"
+                  : "Baixar direto na melhor qualidade"
+              }
               onPress={() => void handleDownload(undefined, true)}
-              style={[
-                styles.directBtn,
-                downloading && styles.btnDisabled,
-              ]}
+              style={styles.directBtn}
             >
-              <Ionicons name="flash-outline" size={18} color={colors.primary} />
-              <Text style={styles.directBtnText}>Direto</Text>
+              <Ionicons
+                name={downloading ? "add-circle-outline" : "flash-outline"}
+                size={18}
+                color={colors.primary}
+              />
+              <Text style={styles.directBtnText}>
+                {downloading ? "Na fila" : "Direto"}
+              </Text>
             </Pressable>
           </View>
+
+          {queuedDownloads.length > 0 ? (
+            <View style={styles.queuePill}>
+              <Ionicons
+                name="layers-outline"
+                size={14}
+                color={colors.chipActiveText}
+              />
+              <Text style={styles.queuePillText}>
+                Na fila: {queuedDownloads.length}{" "}
+                {queuedDownloads.length === 1 ? "download" : "downloads"}
+              </Text>
+            </View>
+          ) : null}
 
           {!mediaInfo && downloading && progress ? (
             <View style={styles.progressSection}>
@@ -1261,5 +1326,22 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 12,
     lineHeight: 18,
+  },
+  queuePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    backgroundColor: colors.chipActiveBg,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  queuePillText: {
+    color: colors.chipActiveText,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
   },
 });

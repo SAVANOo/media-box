@@ -41,6 +41,7 @@
 | MB-33 | P1 | Remover parâmetros de rastreamento (`si`, `igsh`, `utm_*`) no `urlValidator.ts` | 1 novo teste em `urlValidator.test.mjs` |
 | MB-34 | P1 | Modal escuro de resultado do download + seletor `M4A / MP3` + tamanho estimado + dica de share + multisseleção com checkbox e `Limpar` por filtro | `HomeScreen.tsx` + `DownloadsTab.tsx` + `--write-info-json` para capa/título no `Direto` |
 | MB-35 | P1 | Chave efêmera `X-MediaBox-Key` no QR Code, corte de trecho (`--download-sections`) e `mediaCache.ts` SQLite | `start-telemetry.ps1`, `telemetry-receiver.mjs`, `telemetryClient.ts`, `mediaCache.ts` e `46` testes `node --test` |
+| MB-36 | P1 | Notificação dedicada ao concluir/falhar download + `POST_NOTIFICATIONS`, fila sequencial, `mediaCache` conectado e checagem de update na Savano Store | `MediaBoxYtDlpModule.kt` (`mediabox_downloads_done`), `HomeScreen.tsx` (fila sequencial), `storeUpdateCheck.ts` e `49` testes `node --test` + Kotlin + bundle verdes |
 | MB-12 | P0 | Implementar logger estruturado privado diferenciando `error` vs `experience` | `src/observability/logger.ts` integrado ao `NativeMediaExtractor`, `SafeErrorBoundary` e `AnalyticsTab` (6 testes passando) |
 | MB-13 | P0 | Implementar Circuit Breaker por plataforma (`tiktok`, `twitter`, `youtube`) | `src/services/circuitBreaker.ts` integrado ao `NativeMediaExtractor` e `AnalyticsTab` (6 testes passando) |
 | MB-14 | P0 | Criar script `doctor` somente-leitura e healthcheck interno | `npm run doctor` (`10 OK, 0 WARN, 0 FAIL`) + `src/services/healthcheck.ts` (3 testes passando) |

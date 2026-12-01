@@ -65,3 +65,15 @@ export function createMediaCacheRepository(
     },
   };
 }
+
+/**
+ * Abre o cache persistente de metadados no SQLite local (mediabox.db).
+ */
+export async function openAppMediaCache(): Promise<MediaCacheRepository> {
+  const SQLite = await import("expo-sqlite");
+  const db = await SQLite.openDatabaseAsync("mediabox.db");
+  const cache = createMediaCacheRepository(db);
+  await cache.initSchema();
+  await cache.pruneExpired();
+  return cache;
+}

@@ -15,6 +15,7 @@ import {
 } from "../domain/mediaTypes.ts";
 import { validateMediaUrl } from "../domain/urlValidator.ts";
 import { appLogger, type AppLogger } from "../observability/logger.ts";
+import type { MediaCacheRepository } from "../storage/mediaCache.ts";
 import {
   platformCircuitBreaker,
   type PlatformCircuitBreaker,
@@ -210,6 +211,7 @@ async function loadReactNativeBridge(): Promise<{
 export interface NativeMediaExtractorDeps {
   circuitBreaker?: PlatformCircuitBreaker;
   logger?: AppLogger;
+  persistentCache?: MediaCacheRepository;
 }
 
 const CIRCUIT_OPEN_MESSAGE =
@@ -250,6 +252,7 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
   private readonly injectedEmitter?: NativeEventEmitterLike;
   private readonly circuitBreaker: PlatformCircuitBreaker;
   private readonly logger: AppLogger;
+  private persistentCache?: MediaCacheRepository;
   private readonly infoCache = new Map<
     string,
     { info: MediaInfo; expiresAt: number }
@@ -265,6 +268,11 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
     this.injectedEmitter = eventEmitter;
     this.circuitBreaker = deps?.circuitBreaker ?? platformCircuitBreaker;
     this.logger = deps?.logger ?? appLogger;
+    this.persistentCache = deps?.persistentCache;
+  }
+
+  setPersistentCache(cache: MediaCacheRepository): void {
+    this.persistentCache = cache;
   }
 
   private async getBridge(): Promise<{
@@ -301,6 +309,17 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
       return cached.info;
     }
 
+    if (this.persistentCache) {
+      const persisted = await this.persistentCache.get(urlCheck.url).catch(() => null);
+      if (persisted) {
+        this.infoCache.set(urlCheck.url, {
+          info: persisted,
+          expiresAt: Date.now() + INFO_CACHE_TTL_MS,
+        });
+        return persisted;
+      }
+    }
+
     const inFlight = this.inFlightGetInfo.get(urlCheck.url);
     if (inFlight) {
       return inFlight;
@@ -319,6 +338,9 @@ export class NativeMediaExtractor implements MediaExtractorProvider {
           info: parsed,
           expiresAt: Date.now() + INFO_CACHE_TTL_MS,
         });
+        if (this.persistentCache) {
+          void this.persistentCache.set(urlCheck.url, parsed).catch(() => {});
+        }
         this.circuitBreaker.recordSuccess(urlCheck.platform);
         this.logger.logExperience("media_info_loaded", {
           platform: urlCheck.platform,

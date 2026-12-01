@@ -3,6 +3,7 @@ package com.savano.mediabox
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -33,7 +34,9 @@ class MediaBoxYtDlpModule(
 
     companion object {
         private const val DOWNLOAD_CHANNEL_ID = "mediabox_downloads"
-        private const val DOWNLOAD_CHANNEL_NAME = "Downloads"
+        private const val DOWNLOAD_CHANNEL_NAME = "Downloads (progresso)"
+        private const val DOWNLOAD_DONE_CHANNEL_ID = "mediabox_downloads_done"
+        private const val DOWNLOAD_DONE_CHANNEL_NAME = "Downloads concluídos"
         private const val ACTIVE_DOWNLOAD_PROCESS_ID = "mediabox_active_download"
     }
 
@@ -66,17 +69,27 @@ class MediaBoxYtDlpModule(
                     DOWNLOAD_CHANNEL_NAME,
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Progresso e status dos downloads do Media Box"
+                    description = "Progresso dos downloads do Media Box"
                     setShowBadge(false)
                 }
                 manager.createNotificationChannel(channel)
             }
+            if (manager.getNotificationChannel(DOWNLOAD_DONE_CHANNEL_ID) == null) {
+                val doneChannel = NotificationChannel(
+                    DOWNLOAD_DONE_CHANNEL_ID,
+                    DOWNLOAD_DONE_CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Avisos quando um download termina no Media Box"
+                }
+                manager.createNotificationChannel(doneChannel)
+            }
         }
     }
 
-    private fun createNotificationBuilder(): Notification.Builder {
+    private fun createNotificationBuilder(channelId: String = DOWNLOAD_CHANNEL_ID): Notification.Builder {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(reactApplicationContext, DOWNLOAD_CHANNEL_ID)
+            Notification.Builder(reactApplicationContext, channelId)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(reactApplicationContext)
@@ -114,21 +127,43 @@ class MediaBoxYtDlpModule(
         try {
             val manager = getNotificationManager() ?: return
             ensureDownloadChannel(manager)
+            manager.cancel(notificationId)
+
             val statusText = if (success) "Download concluído" else "Falha no download"
+            val bodyText = if (success) {
+                "$title • Salvo em Download/MediaBox"
+            } else {
+                title
+            }
             val smallIcon = if (success) {
                 android.R.drawable.stat_sys_download_done
             } else {
                 android.R.drawable.stat_notify_error
             }
-            val notification = createNotificationBuilder()
+
+            val launchIntent = reactApplicationContext.packageManager
+                .getLaunchIntentForPackage(reactApplicationContext.packageName)
+            val pendingIntent = if (launchIntent != null) {
+                PendingIntent.getActivity(
+                    reactApplicationContext,
+                    notificationId + 10000,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                null
+            }
+
+            val builder = createNotificationBuilder(DOWNLOAD_DONE_CHANNEL_ID)
                 .setSmallIcon(smallIcon)
                 .setContentTitle(statusText)
-                .setContentText(title)
+                .setContentText(bodyText)
                 .setOngoing(false)
                 .setAutoCancel(true)
-                .setProgress(0, 0, false)
-                .build()
-            manager.notify(notificationId, notification)
+            if (pendingIntent != null) {
+                builder.setContentIntent(pendingIntent)
+            }
+            manager.notify(notificationId + 10000, builder.build())
         } catch (_: Exception) {
             // Ignora falha de permissão/notificação
         }

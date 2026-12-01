@@ -230,6 +230,40 @@ function withProguardRules(config) {
   ]);
 }
 
+function withMainActivityNewIntent(config) {
+  return withDangerousMod(config, [
+    "android",
+    async (mod) => {
+      const mainActivityPath = path.join(
+        mod.modRequest.platformProjectRoot,
+        "app",
+        "src",
+        "main",
+        "java",
+        ...PACKAGE_NAME.split("."),
+        "MainActivity.kt"
+      );
+      if (fs.existsSync(mainActivityPath)) {
+        let contents = fs.readFileSync(mainActivityPath, "utf8");
+        if (!contents.includes("import android.content.Intent")) {
+          contents = contents.replace(
+            "import android.os.Build",
+            "import android.content.Intent\nimport android.os.Build"
+          );
+        }
+        if (!contents.includes("override fun onNewIntent")) {
+          contents = contents.replace(
+            "override fun getMainComponentName()",
+            "override fun onNewIntent(intent: Intent) {\n    super.onNewIntent(intent)\n    setIntent(intent)\n  }\n\n  override fun getMainComponentName()"
+          );
+        }
+        fs.writeFileSync(mainActivityPath, contents, "utf8");
+      }
+      return mod;
+    },
+  ]);
+}
+
 function withYtDlpAndroid(config) {
   let nextConfig = config;
   nextConfig = withOverridePathCheck(nextConfig);
@@ -239,6 +273,7 @@ function withYtDlpAndroid(config) {
   nextConfig = withKotlinNativeFiles(nextConfig);
   nextConfig = withYtDlpPackageRegistration(nextConfig);
   nextConfig = withProguardRules(nextConfig);
+  nextConfig = withMainActivityNewIntent(nextConfig);
   return nextConfig;
 }
 

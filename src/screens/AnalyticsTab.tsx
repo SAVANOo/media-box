@@ -50,6 +50,9 @@ interface AnalyticsTabProps {
   onToggleTelemetry?: (enabled: boolean) => void;
   onChangeTelemetryEndpoint?: (url: string) => void;
   onSyncTelemetry?: () => void;
+  checkingAppUpdate?: boolean;
+  appUpdateMessage?: string | null;
+  onCheckAppUpdate?: () => void;
 }
 
 const SERVICES: { id: MediaPlatform; label: string }[] = [
@@ -119,6 +122,9 @@ export function AnalyticsTab({
   onToggleTelemetry,
   onChangeTelemetryEndpoint,
   onSyncTelemetry,
+  checkingAppUpdate = false,
+  appUpdateMessage = null,
+  onCheckAppUpdate,
 }: AnalyticsTabProps) {
   return (
     <ScrollView
@@ -219,6 +225,35 @@ export function AnalyticsTab({
             </View>
           )}
         </Pressable>
+
+        {onCheckAppUpdate ? (
+          <View style={styles.storeCheckBlock}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Verificar atualização do Media Box na Savano Store"
+              disabled={checkingAppUpdate}
+              onPress={onCheckAppUpdate}
+              style={[
+                styles.smallActionBtn,
+                checkingAppUpdate && styles.btnDisabled,
+              ]}
+            >
+              <Ionicons
+                name="cloud-download-outline"
+                size={15}
+                color={colors.primary}
+              />
+              <Text style={styles.smallActionText}>
+                {checkingAppUpdate
+                  ? "Verificando Savano Store..."
+                  : "Verificar atualização do app"}
+              </Text>
+            </Pressable>
+            {appUpdateMessage ? (
+              <Text style={styles.eventMeta}>{appUpdateMessage}</Text>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.card}>
@@ -545,5 +580,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
+  },
+  storeCheckBlock: {
+    gap: 6,
+    alignItems: "flex-start",
   },
 });
