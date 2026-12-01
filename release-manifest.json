@@ -1,0 +1,22 @@
+{
+    "packageId":  "com.savano.mediabox",
+    "name":  "Media Box",
+    "versionName":  "0.3.2",
+    "versionCode":  107,
+    "abi":  "arm64-v8a",
+    "apkFileName":  "media-box-v0.3.2-arm64-v8a.apk",
+    "apkUrl":  "https://github.com/SAVANOo/media-box/releases/download/v0.3.2/media-box-v0.3.2-arm64-v8a.apk",
+    "sizeBytes":  70070840,
+    "sha256":  "f45b647ff989cf98aadc885ccbba5e46aef16c57e94dd392c4c13dcf2c0ae6a6",
+    "signerSha256":  "14e2b08f882e679fadb9b5041bae98f45272321e9a4aadea67233108d6df9cf9",
+    "releasedAt":  "2026-12-01T01:46:52Z",
+    "changelog":  [
+                      "Modal de download concluido redesenhada com thumbnail da midia, badge de formato e maior contraste entre titulo e legenda"
+                  ],
+    "iconUrl":  "https://raw.githubusercontent.com/SAVANOo/media-box/main/assets/icon.png",
+    "tagline":  "Baixe vídeo e áudio de TikTok, Twitter/X e YouTube direto no aparelho, sem anúncios.",
+    "description":  "Baixe vídeos e áudios de TikTok, Twitter/X e YouTube direto no aparelho com seleção de qualidade, histórico local e modo anônimo.",
+    "category":  "Utilidades",
+    "minSdk":  24,
+    "targetSdk":  35
+}
