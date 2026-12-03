@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "media-box",
+  "name": "Media Box",
+  "runtime": "android-app",
+  "install": {
+    "command": "npm.cmd",
+    "args": ["install"],
+    "cwd": "."
+  },
+  "start": {
+    "command": "powershell",
+    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/launch-media-box.ps1"],
+    "cwd": "."
+  },
+  "ports": [8081],
+  "supportsTrayLaunch": true
+}
