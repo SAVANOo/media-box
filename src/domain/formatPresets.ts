@@ -41,13 +41,15 @@ function buildSubtitle(parts: (string | null | undefined)[]): string {
  */
 export function buildQualityOptions(
   formats: MediaFormat[],
-  mode: DownloadMode
+  mode: DownloadMode,
+  audioFormat: "m4a" | "mp3" = "m4a"
 ): QualityOption[] {
   const cleanFormats = formats.filter(
     (fmt) => !IGNORED_EXTS.has(fmt.ext.toLowerCase())
   );
 
   if (mode === "audio") {
+    const audioLabel = audioFormat.toUpperCase();
     // Hermes não suporta ES2023 Array#toSorted() em produção
     // oxlint-disable-next-line unicorn/no-array-sort
     const audioOnly = cleanFormats
@@ -59,7 +61,7 @@ export function buildQualityOptions(
         {
           id: "audio-best",
           tierLabel: "Melhor qualidade",
-          subtitle: "M4A automático",
+          subtitle: `${audioLabel} automático`,
           recommended: true,
         },
       ];
@@ -71,7 +73,7 @@ export function buildQualityOptions(
         id: `audio-${best.formatId}`,
         tierLabel: "Melhor qualidade",
         subtitle: buildSubtitle([
-          "M4A",
+          audioLabel,
           best.abrKbps ? `${Math.round(best.abrKbps)} kbps` : null,
           formatSizeMb(best.fileSizeBytes),
         ]),
@@ -88,7 +90,7 @@ export function buildQualityOptions(
           id: `audio-${compact.formatId}`,
           tierLabel: "Arquivo leve",
           subtitle: buildSubtitle([
-            compact.ext.toUpperCase(),
+            audioLabel,
             compact.abrKbps ? `${Math.round(compact.abrKbps)} kbps` : null,
             formatSizeMb(compact.fileSizeBytes),
           ]),
@@ -142,20 +144,23 @@ export function buildQualityOptions(
 
   return sortedHeights.map((height, index) => {
     const fmt = byHeight.get(height)!;
-    let tierLabel = `${height}p`;
+    const fpsSuffix =
+      fmt.fps && fmt.fps >= 48 ? `${Math.round(fmt.fps)}` : "";
+    const resTag = `${height}p${fpsSuffix}`;
+    let tierLabel = resTag;
     let recommended = false;
 
     if (index === 0 && height >= 1080) {
-      tierLabel = `Máxima (${height}p)`;
+      tierLabel = `Máxima (${resTag})`;
       recommended = !sortedHeights.includes(1080) || height === 1080;
     } else if (height === 1080) {
-      tierLabel = "Ótima (1080p)";
+      tierLabel = `Ótima (${resTag})`;
       recommended = true;
     } else if (height === 720) {
-      tierLabel = "Boa (720p)";
+      tierLabel = `Boa (${resTag})`;
       recommended = !sortedHeights.includes(1080);
     } else if (height <= 480) {
-      tierLabel = `Leve (${height}p)`;
+      tierLabel = `Leve (${resTag})`;
     }
 
     if (index === 0 && !sortedHeights.includes(1080) && !sortedHeights.includes(720)) {

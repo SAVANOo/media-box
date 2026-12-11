@@ -1,5 +1,7 @@
+import { useState } from "react";
 import {
-  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,8 +11,9 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { AnimatedBrandLogo } from "../components/AnimatedBrandLogo.tsx";
 import type { MediaPlatform } from "../domain/mediaTypes.ts";
-import { colors, fonts, radii } from "../theme/tokens.ts";
+import { colors, fonts, radii, spacing, tabularNums } from "../theme/tokens.ts";
 
 export type CircuitState = "closed" | "open" | "half-open";
 
@@ -65,25 +68,29 @@ const SERVICES: { id: MediaPlatform; label: string }[] = [
 function getCircuitMeta(state: CircuitState): {
   label: string;
   color: string;
+  borderColor: string;
   icon: "shield-checkmark-outline" | "warning-outline" | "alert-circle-outline";
 } {
   switch (state) {
     case "open":
       return {
         label: "Instável no momento",
-        color: colors.danger,
+        color: colors.dangerText,
+        borderColor: colors.danger,
         icon: "alert-circle-outline",
       };
     case "half-open":
       return {
         label: "Verificando...",
-        color: colors.warning,
+        color: colors.warningText,
+        borderColor: colors.warning,
         icon: "warning-outline",
       };
     default:
       return {
-        label: "Saudável",
-        color: colors.success,
+        label: "Operacional",
+        color: colors.primaryOnTint,
+        borderColor: colors.primary,
         icon: "shield-checkmark-outline",
       };
   }
@@ -126,264 +133,348 @@ export function AnalyticsTab({
   appUpdateMessage = null,
   onCheckAppUpdate,
 }: AnalyticsTabProps) {
-  return (
-    <ScrollView
-      contentContainerStyle={styles.scrollContent}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.header}>
-        <Text style={styles.title}>Analytics & Status</Text>
-        <Text style={styles.subtitle}>
-          Acompanhe o funcionamento dos serviços e suas atividades.
-        </Text>
-      </View>
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [endpointFocused, setEndpointFocused] = useState(false);
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Status dos Serviços</Text>
-        {SERVICES.map((service) => {
-          const state: CircuitState = circuitStates[service.id] ?? "closed";
-          const meta = getCircuitMeta(state);
-          return (
-            <View key={service.id} style={styles.serviceRow}>
-              <View style={styles.serviceLeft}>
-                <Ionicons name={meta.icon} size={18} color={meta.color} />
-                <Text style={styles.serviceName}>{service.label}</Text>
+  return (
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.header}>
+          <Text style={styles.title}>Saúde & Ajustes</Text>
+          <Text style={styles.subtitle}>
+            Disponibilidade das plataformas e atualizações do aplicativo.
+          </Text>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Plataformas suportadas</Text>
+          {SERVICES.map((service) => {
+            const state: CircuitState = circuitStates[service.id] ?? "closed";
+            const meta = getCircuitMeta(state);
+            return (
+              <View key={service.id} style={styles.serviceRow}>
+                <View style={styles.serviceLeft}>
+                  <Ionicons name={meta.icon} size={18} color={meta.color} />
+                  <Text style={styles.serviceName}>{service.label}</Text>
+                </View>
+                <View
+                  style={[
+                    styles.stateBadge,
+                    { borderColor: meta.borderColor },
+                  ]}
+                >
+                  <Text style={[styles.stateText, { color: meta.color }]}>
+                    {meta.label}
+                  </Text>
+                </View>
               </View>
-              <View
-                style={[styles.stateBadge, { borderColor: meta.color }]}
-              >
-                <Text style={[styles.stateText, { color: meta.color }]}>
-                  {meta.label}
+            );
+          })}
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.extractorHeader}>
+            <View style={styles.flex}>
+              <Text style={styles.sectionTitle}>Motor de captura</Text>
+              <Text style={[styles.versionText, tabularNums]}>
+                {extractorVersion
+                  ? `Versão atual: ${extractorVersion}`
+                  : "Versão verificada sob demanda"}
+              </Text>
+            </View>
+          </View>
+
+          {updateError ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{updateError}</Text>
+            </View>
+          ) : null}
+
+          {updateMessage ? (
+            <View style={styles.successBox}>
+              <Text style={styles.successText}>{updateMessage}</Text>
+            </View>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Atualizar motor de captura"
+            disabled={updatingYtDlp}
+            onPress={onUpdateYtDlp}
+            style={({ pressed }) => [
+              styles.primaryBtn,
+              updatingYtDlp && styles.btnDisabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            {updatingYtDlp ? (
+              <AnimatedBrandLogo variant="inline" size={18} loop />
+            ) : (
+              <View style={styles.btnContent}>
+                <Ionicons
+                  name="refresh-outline"
+                  size={18}
+                  color={colors.primaryText}
+                />
+                <Text style={styles.primaryBtnText}>
+                  Atualizar motor de captura
                 </Text>
               </View>
-            </View>
-          );
-        })}
-      </View>
+            )}
+          </Pressable>
 
-      <View style={styles.metricsRow}>
-        <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>Experiências</Text>
-          <Text style={[styles.metricValue, { color: colors.success }]}>
-            {summary.experiencesCount}
-          </Text>
-          <Text style={styles.metricHint}>Ações e conclusões</Text>
-        </View>
-
-        <View style={styles.metricCard}>
-          <Text style={styles.metricLabel}>Erros</Text>
-          <Text style={[styles.metricValue, { color: colors.danger }]}>
-            {summary.errorsCount}
-          </Text>
-          <Text style={styles.metricHint}>Falhas técnicas</Text>
-        </View>
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.extractorHeader}>
-          <View style={styles.flex}>
-            <Text style={styles.sectionTitle}>Extrator (yt-dlp)</Text>
-            <Text style={styles.versionText}>
-              {extractorVersion
-                ? `Versão atual: ${extractorVersion}`
-                : "Versão verificada sob demanda"}
-            </Text>
-          </View>
-        </View>
-
-        {updateError ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{updateError}</Text>
-          </View>
-        ) : null}
-
-        {updateMessage ? (
-          <View style={styles.successBox}>
-            <Text style={styles.successText}>{updateMessage}</Text>
-          </View>
-        ) : null}
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Atualizar extrator yt-dlp"
-          disabled={updatingYtDlp}
-          onPress={onUpdateYtDlp}
-          style={[styles.primaryBtn, updatingYtDlp && styles.btnDisabled]}
-        >
-          {updatingYtDlp ? (
-            <ActivityIndicator color={colors.primaryText} />
-          ) : (
-            <View style={styles.btnContent}>
-              <Ionicons
-                name="refresh-outline"
-                size={18}
-                color={colors.primaryText}
-              />
-              <Text style={styles.primaryBtnText}>
-                Atualizar extrator (yt-dlp)
-              </Text>
-            </View>
-          )}
-        </Pressable>
-
-        {onCheckAppUpdate ? (
-          <View style={styles.storeCheckBlock}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Verificar atualização do Media Box na Savano Store"
-              disabled={checkingAppUpdate}
-              onPress={onCheckAppUpdate}
-              style={[
-                styles.smallActionBtn,
-                checkingAppUpdate && styles.btnDisabled,
-              ]}
-            >
-              <Ionicons
-                name="cloud-download-outline"
-                size={15}
-                color={colors.primary}
-              />
-              <Text style={styles.smallActionText}>
-                {checkingAppUpdate
-                  ? "Verificando Savano Store..."
-                  : "Verificar atualização do app"}
-              </Text>
-            </Pressable>
-            {appUpdateMessage ? (
-              <Text style={styles.eventMeta}>{appUpdateMessage}</Text>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.eventsHeader}>
-          <Text style={styles.sectionTitle}>Eventos recentes</Text>
-          <View style={styles.eventsActions}>
-            {onCopyDiagnostics ? (
+          {onCheckAppUpdate ? (
+            <View style={styles.storeCheckBlock}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Copiar diagnóstico sanitizado"
-                onPress={onCopyDiagnostics}
-                style={styles.smallActionBtn}
-              >
-                <Ionicons name="copy-outline" size={14} color={colors.text} />
-                <Text style={styles.smallActionText}>Copiar</Text>
-              </Pressable>
-            ) : null}
-            {onClearLogs && events.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Limpar eventos locais"
-                onPress={onClearLogs}
-                style={styles.smallActionBtn}
+                accessibilityLabel="Verificar atualização do Media Box na Savano Store"
+                disabled={checkingAppUpdate}
+                onPress={onCheckAppUpdate}
+                style={({ pressed }) => [
+                  styles.smallActionBtn,
+                  checkingAppUpdate && styles.btnDisabled,
+                  pressed && styles.pressed,
+                ]}
               >
                 <Ionicons
-                  name="trash-outline"
-                  size={14}
-                  color={colors.danger}
+                  name="cloud-download-outline"
+                  size={16}
+                  color={colors.primaryOnTint}
                 />
-                <Text style={[styles.smallActionText, { color: colors.danger }]}>
-                  Limpar
+                <Text style={styles.smallActionText}>
+                  {checkingAppUpdate
+                    ? "Verificando Savano Store..."
+                    : "Verificar atualização do app"}
                 </Text>
               </Pressable>
-            ) : null}
-          </View>
-        </View>
-        {events.length === 0 ? (
-          <Text style={styles.emptyText}>
-            Nenhum evento registrado nesta sessão.
-          </Text>
-        ) : (
-          events.slice(0, 10).map((ev) => (
-            <View key={ev.id} style={styles.eventRow}>
-              <Text style={styles.eventMessage} numberOfLines={2}>
-                {ev.message}
-              </Text>
-              <Text style={styles.eventMeta}>
-                {ev.category === "technical" ? "Técnico" : "Experiência"} •{" "}
-                {formatLocalTimestamp(ev.timestamp)}
-              </Text>
-            </View>
-          ))
-        )}
-      </View>
-
-      {onToggleTelemetry ? (
-        <View style={styles.card}>
-          <View style={styles.eventsHeader}>
-            <View style={styles.flex}>
-              <Text style={styles.sectionTitle}>Diagnóstico remoto (opcional)</Text>
-              <Text style={styles.emptyText}>
-                Ajuda a investigar falhas de download no seu PC de debug sem
-                enviar seus links nem dados pessoais. Leia o QR Code do PC pela
-                câmera para configurar automático.
-              </Text>
-            </View>
-            <Switch
-              value={telemetryEnabled}
-              onValueChange={onToggleTelemetry}
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={colors.text}
-            />
-          </View>
-
-          {telemetryEnabled ? (
-            <>
-              <TextInput
-                style={styles.endpointInput}
-                placeholder="https://seu-tunel.trycloudflare.com/telemetry"
-                placeholderTextColor={colors.muted}
-                value={telemetryEndpoint}
-                onChangeText={onChangeTelemetryEndpoint}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-              />
-              <View style={styles.eventsHeader}>
-                <Text style={styles.eventMeta}>
-                  Fila offline: {telemetryPendingCount} pendente(s)
-                </Text>
-                {onSyncTelemetry ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Sincronizar fila de telemetria"
-                    disabled={syncingTelemetry}
-                    onPress={onSyncTelemetry}
-                    style={[
-                      styles.smallActionBtn,
-                      syncingTelemetry && styles.btnDisabled,
-                    ]}
-                  >
-                    <Ionicons
-                      name="cloud-upload-outline"
-                      size={14}
-                      color={colors.primary}
-                    />
-                    <Text style={styles.smallActionText}>
-                      {syncingTelemetry ? "Enviando..." : "Sincronizar"}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-              {telemetryStatusMessage ? (
-                <Text style={styles.eventMeta}>{telemetryStatusMessage}</Text>
+              {appUpdateMessage ? (
+                <Text style={styles.eventMeta}>{appUpdateMessage}</Text>
               ) : null}
-            </>
+            </View>
           ) : null}
         </View>
-      ) : null}
-    </ScrollView>
+
+        <View style={styles.card}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Alternar diagnóstico avançado"
+            accessibilityState={{ expanded: advancedOpen }}
+            onPress={() => setAdvancedOpen((prev) => !prev)}
+            style={({ pressed }) => [
+              styles.collapseHeader,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={styles.flex}>
+              <Text style={styles.sectionTitle}>Diagnóstico avançado</Text>
+              <Text style={styles.collapseSubtitle}>
+                Métricas da sessão, logs sanitizados e envio remoto
+              </Text>
+            </View>
+            <Ionicons
+              name={advancedOpen ? "chevron-up" : "chevron-down"}
+              size={20}
+              color={colors.muted}
+            />
+          </Pressable>
+
+          {advancedOpen ? (
+            <View style={styles.advancedBody}>
+              <View style={styles.metricsRow}>
+                <View style={styles.metricCard}>
+                  <Text style={styles.metricLabel}>Ações</Text>
+                  <Text
+                    style={[
+                      styles.metricValue,
+                      tabularNums,
+                      { color: colors.primaryOnTint },
+                    ]}
+                  >
+                    {summary.experiencesCount}
+                  </Text>
+                  <Text style={styles.metricHint}>Operações e conclusões</Text>
+                </View>
+
+                <View style={styles.metricCard}>
+                  <Text style={styles.metricLabel}>Falhas</Text>
+                  <Text
+                    style={[
+                      styles.metricValue,
+                      tabularNums,
+                      { color: colors.dangerText },
+                    ]}
+                  >
+                    {summary.errorsCount}
+                  </Text>
+                  <Text style={styles.metricHint}>Ocorrências técnicas</Text>
+                </View>
+              </View>
+
+              <View style={styles.subSection}>
+                <View style={styles.eventsHeader}>
+                  <Text style={styles.subSectionTitle}>Eventos recentes</Text>
+                  <View style={styles.eventsActions}>
+                    {onCopyDiagnostics ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Copiar diagnóstico sanitizado"
+                        onPress={onCopyDiagnostics}
+                        style={({ pressed }) => [
+                          styles.smallActionBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          name="copy-outline"
+                          size={14}
+                          color={colors.text}
+                        />
+                        <Text style={styles.smallActionText}>Copiar</Text>
+                      </Pressable>
+                    ) : null}
+                    {onClearLogs && events.length > 0 ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Limpar eventos locais"
+                        onPress={onClearLogs}
+                        style={({ pressed }) => [
+                          styles.smallActionBtn,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={14}
+                          color={colors.dangerText}
+                        />
+                        <Text
+                          style={[
+                            styles.smallActionText,
+                            { color: colors.dangerText },
+                          ]}
+                        >
+                          Limpar
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+                {events.length === 0 ? (
+                  <Text style={styles.emptyText}>
+                    Nenhum evento registrado nesta sessão.
+                  </Text>
+                ) : (
+                  events.slice(0, 10).map((ev) => (
+                    <View key={ev.id} style={styles.eventRow}>
+                      <Text style={styles.eventMessage} numberOfLines={2}>
+                        {ev.message}
+                      </Text>
+                      <Text style={[styles.eventMeta, tabularNums]}>
+                        {ev.category === "technical" ? "Técnico" : "Uso"} •{" "}
+                        {formatLocalTimestamp(ev.timestamp)}
+                      </Text>
+                    </View>
+                  ))
+                )}
+              </View>
+
+              {onToggleTelemetry ? (
+                <View style={styles.subSection}>
+                  <View style={styles.eventsHeader}>
+                    <View style={styles.flex}>
+                      <Text style={styles.subSectionTitle}>
+                        Diagnóstico remoto (opcional)
+                      </Text>
+                      <Text style={styles.emptyText}>
+                        Envia logs sanitizados para seu PC de debug sem incluir
+                        links ou dados pessoais.
+                      </Text>
+                    </View>
+                    <Switch
+                      value={telemetryEnabled}
+                      onValueChange={onToggleTelemetry}
+                      trackColor={{ false: colors.border, true: colors.primary }}
+                      thumbColor={colors.text}
+                    />
+                  </View>
+
+                  {telemetryEnabled ? (
+                    <>
+                      <TextInput
+                        style={[
+                          styles.endpointInput,
+                          endpointFocused && styles.endpointInputFocused,
+                        ]}
+                        placeholder="https://seu-tunel.trycloudflare.com/telemetry"
+                        placeholderTextColor={colors.muted}
+                        value={telemetryEndpoint}
+                        onChangeText={onChangeTelemetryEndpoint}
+                        onFocus={() => setEndpointFocused(true)}
+                        onBlur={() => setEndpointFocused(false)}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        keyboardType="url"
+                      />
+                      <View style={styles.eventsHeader}>
+                        <Text style={[styles.eventMeta, tabularNums]}>
+                          Fila offline: {telemetryPendingCount} pendente(s)
+                        </Text>
+                        {onSyncTelemetry ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Sincronizar fila de telemetria"
+                            disabled={syncingTelemetry}
+                            onPress={onSyncTelemetry}
+                            style={({ pressed }) => [
+                              styles.smallActionBtn,
+                              syncingTelemetry && styles.btnDisabled,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <Ionicons
+                              name="cloud-upload-outline"
+                              size={14}
+                              color={colors.primaryOnTint}
+                            />
+                            <Text style={styles.smallActionText}>
+                              {syncingTelemetry ? "Enviando..." : "Sincronizar"}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                      {telemetryStatusMessage ? (
+                        <Text style={styles.eventMeta}>
+                          {telemetryStatusMessage}
+                        </Text>
+                      ) : null}
+                    </>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   scrollContent: {
-    padding: 20,
-    gap: 16,
+    padding: spacing.xl,
+    gap: spacing.lg,
   },
   flex: {
     flex: 1,
+  },
+  pressed: {
+    opacity: 0.78,
   },
   header: {
     gap: 4,
@@ -400,16 +491,27 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    borderRadius: radii.card,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 16,
-    gap: 12,
+    padding: radii.cardPadding,
+    gap: spacing.md,
   },
   sectionTitle: {
     color: colors.text,
     fontFamily: fonts.bodyBold,
     fontSize: 16,
+  },
+  subSection: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
+  },
+  subSectionTitle: {
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 14,
   },
   serviceRow: {
     flexDirection: "row",
@@ -440,17 +542,33 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 11,
   },
+  collapseHeader: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  collapseSubtitle: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  advancedBody: {
+    gap: spacing.md,
+  },
   metricsRow: {
     flexDirection: "row",
-    gap: 12,
+    gap: spacing.md,
   },
   metricCard: {
     flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    backgroundColor: colors.inputBg,
+    borderRadius: radii.inner,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 16,
+    padding: spacing.md,
     gap: 4,
   },
   metricLabel: {
@@ -479,9 +597,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   primaryBtn: {
+    minHeight: 44,
     backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 13,
+    borderRadius: radii.inner,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -500,7 +620,7 @@ const styles = StyleSheet.create({
   },
   errorBox: {
     backgroundColor: colors.dangerBg,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     padding: 12,
     borderWidth: 1,
     borderColor: colors.danger,
@@ -512,7 +632,7 @@ const styles = StyleSheet.create({
   },
   successBox: {
     backgroundColor: colors.successBg,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     padding: 12,
     borderWidth: 1,
     borderColor: colors.success,
@@ -555,14 +675,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   smallActionBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radii.md,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.inner,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     backgroundColor: colors.inputBg,
   },
   smallActionText: {
@@ -571,15 +692,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   endpointInput: {
+    minHeight: 44,
     backgroundColor: colors.inputBg,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     color: colors.text,
     fontFamily: fonts.mono,
     fontSize: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
+  },
+  endpointInputFocused: {
+    borderColor: colors.borderFocus,
   },
   storeCheckBlock: {
     gap: 6,

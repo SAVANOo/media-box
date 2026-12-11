@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, fonts, radii } from "../theme/tokens.ts";
 
@@ -54,81 +62,88 @@ export function ConfirmDialog({
     >
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.dialogCard} onPress={() => {}}>
-          <Text style={styles.title}>{title}</Text>
+          <ScrollView
+            bounces={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollBody}
+          >
+            <Text style={styles.title}>{title}</Text>
 
-          {preview ? (
-            <View style={styles.previewCard}>
-              <View style={styles.previewThumbWrap}>
-                {showThumbnail && preview.thumbnailUrl ? (
-                  <Image
-                    source={{ uri: preview.thumbnailUrl }}
-                    style={styles.previewThumb}
-                    resizeMode="cover"
-                    onError={() => setThumbFailed(true)}
-                  />
-                ) : (
-                  <Ionicons
-                    name="film-outline"
-                    size={24}
-                    color={colors.primary}
-                  />
-                )}
-              </View>
+            {preview ? (
+              <View style={styles.previewCard}>
+                <View style={styles.previewThumbWrap}>
+                  {showThumbnail && preview.thumbnailUrl ? (
+                    <Image
+                      source={{ uri: preview.thumbnailUrl }}
+                      style={styles.previewThumb}
+                      resizeMode="cover"
+                      onError={() => setThumbFailed(true)}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="film-outline"
+                      size={24}
+                      color={colors.primaryOnTint}
+                    />
+                  )}
+                </View>
 
-              <View style={styles.previewInfo}>
-                {preview.badge ? (
-                  <View style={styles.previewBadge}>
-                    <Text style={styles.previewBadgeText}>{preview.badge}</Text>
-                  </View>
-                ) : null}
-                <Text style={styles.previewTitle} numberOfLines={2}>
-                  {preview.title}
-                </Text>
-                {preview.subtitle ? (
-                  <Text style={styles.previewSubtitle} numberOfLines={2}>
-                    {preview.subtitle}
+                <View style={styles.previewInfo}>
+                  {preview.badge ? (
+                    <View style={styles.previewBadge}>
+                      <Text style={styles.previewBadgeText}>{preview.badge}</Text>
+                    </View>
+                  ) : null}
+                  <Text style={styles.previewTitle} numberOfLines={2}>
+                    {preview.title}
                   </Text>
-                ) : null}
+                  {preview.subtitle ? (
+                    <Text style={styles.previewSubtitle} numberOfLines={2}>
+                      {preview.subtitle}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
-            </View>
-          ) : null}
+            ) : null}
 
-          {message.trim().length > 0 ? (
-            <Text style={styles.message}>{message}</Text>
-          ) : null}
+            {message.trim().length > 0 ? (
+              <Text style={styles.message}>{message}</Text>
+            ) : null}
 
-          <View style={styles.actionsColumn}>
-            {actions.map((action, index) => {
-              const isPrimary = action.variant === "primary";
-              const isDanger = action.variant === "danger";
-              return (
-                <Pressable
-                  key={`${action.label}-${index}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={action.label}
-                  onPress={() => {
-                    onClose();
-                    action.onPress?.();
-                  }}
-                  style={[
-                    styles.actionBtn,
-                    isPrimary && styles.primaryBtn,
-                    isDanger && styles.dangerBtn,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.actionText,
-                      isPrimary && styles.primaryText,
-                      isDanger && styles.dangerText,
+            <View style={styles.actionsColumn}>
+              {actions.map((action, index) => {
+                const isPrimary = action.variant === "primary";
+                const isDanger = action.variant === "danger";
+                return (
+                  <Pressable
+                    key={`${action.label}-${index}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={action.label}
+                    onPress={() => {
+                      onClose();
+                      action.onPress?.();
+                    }}
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      isPrimary && styles.primaryBtn,
+                      isDanger && styles.dangerBtn,
+                      pressed && styles.actionBtnPressed,
                     ]}
                   >
-                    {action.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                    <Text
+                      style={[
+                        styles.actionText,
+                        isPrimary && styles.primaryText,
+                        isDanger && styles.dangerText,
+                      ]}
+                    >
+                      {action.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -146,11 +161,14 @@ const styles = StyleSheet.create({
   dialogCard: {
     width: "100%",
     maxWidth: 360,
+    maxHeight: "85%",
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    borderRadius: radii.modal,
     borderWidth: 1,
-    borderColor: colors.border,
-    padding: 20,
+    borderColor: colors.borderInput,
+    padding: 16,
+  },
+  scrollBody: {
     gap: 12,
   },
   title: {
@@ -162,8 +180,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 12,
-    borderRadius: radii.md,
+    padding: 10,
+    borderRadius: radii.preview,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.inputBg,
@@ -171,7 +189,7 @@ const styles = StyleSheet.create({
   previewThumbWrap: {
     width: 68,
     height: 68,
-    borderRadius: 10,
+    borderRadius: radii.thumb,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -191,12 +209,12 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: radii.full,
     backgroundColor: colors.chipActiveBg,
     marginBottom: 2,
   },
   previewBadgeText: {
-    color: colors.chipActiveText,
+    color: colors.primaryOnTint,
     fontFamily: fonts.bodySemiBold,
     fontSize: 11,
   },
@@ -219,18 +237,22 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   actionsColumn: {
-    marginTop: 6,
+    marginTop: 4,
     gap: 8,
   },
   actionBtn: {
-    borderRadius: radii.md,
+    minHeight: 44,
+    borderRadius: radii.inner,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     backgroundColor: colors.inputBg,
-    paddingVertical: 12,
+    paddingVertical: 11,
     paddingHorizontal: 14,
     alignItems: "center",
     justifyContent: "center",
+  },
+  actionBtnPressed: {
+    opacity: 0.78,
   },
   primaryBtn: {
     backgroundColor: colors.primary,

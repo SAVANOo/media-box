@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Animated,
   Linking,
   PermissionsAndroid,
@@ -59,6 +60,7 @@ import {
   type TelemetryQueueRepository,
 } from "./src/storage/telemetryQueue.ts";
 import { deleteMediaFile, openSavedMedia } from "./src/storage/mediaStorage.ts";
+import type { DownloadMode } from "./src/domain/mediaTypes.ts";
 import { colors, fonts, radii } from "./src/theme/tokens.ts";
 
 type AppTab = "download" | "downloads" | "analytics";
@@ -66,8 +68,8 @@ type AppTab = "download" | "downloads" | "analytics";
 const TAB_ITEMS: {
   key: AppTab;
   label: string;
-  icon: "download-outline" | "folder-open-outline" | "analytics-outline";
-  activeIcon: "download" | "folder-open" | "analytics";
+  icon: "download-outline" | "folder-open-outline" | "settings-outline";
+  activeIcon: "download" | "folder-open" | "settings";
 }[] = [
   {
     key: "download",
@@ -83,9 +85,9 @@ const TAB_ITEMS: {
   },
   {
     key: "analytics",
-    label: "Analytics",
-    icon: "analytics-outline",
-    activeIcon: "analytics",
+    label: "Ajustes",
+    icon: "settings-outline",
+    activeIcon: "settings",
   },
 ];
 
@@ -101,7 +103,8 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppTab>("download");
   const [splashDone, setSplashDone] = useState(false);
-  const [tabLoading, setTabLoading] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const splashOpacity = useRef(new Animated.Value(1)).current;
   const [historyRepo, setHistoryRepo] = useState<HistoryRepository | null>(
     null
   );
@@ -159,9 +162,40 @@ export default function App() {
   }, [historyRepo]);
 
   useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) {
+          setReduceMotion(enabled);
+        }
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      (enabled) => {
+        setReduceMotion(enabled);
+      }
+    );
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
-      setSplashDone(true);
-    }, 1200);
+      if (reduceMotion) {
+        setSplashDone(true);
+        return;
+      }
+      Animated.timing(splashOpacity, {
+        toValue: 0,
+        duration: 240,
+        useNativeDriver: true,
+      }).start(() => {
+        setSplashDone(true);
+      });
+    }, 1050);
     if (Platform.OS === "android" && Platform.Version >= 33) {
       void PermissionsAndroid.request(
         PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
@@ -170,7 +204,7 @@ export default function App() {
     return () => {
       clearTimeout(timer);
     };
-  }, []);
+  }, [reduceMotion, splashOpacity]);
 
   useEffect(() => {
     let mounted = true;
@@ -317,7 +351,7 @@ export default function App() {
       return;
     }
     return appLogger.subscribe((entry) => {
-      const payload = toSanitizedTelemetryPayload(entry, "0.3.1");
+      const payload = toSanitizedTelemetryPayload(entry, "0.3.2");
       void telemetryQueue
         .enqueue(payload)
         .then(() => telemetryQueue.countPending())
@@ -417,9 +451,9 @@ export default function App() {
   }, [activeTab, tabAnim]);
 
   const handleShareFile = useCallback(
-    async (fileUri: string) => {
+    async (fileUri: string, mode?: DownloadMode) => {
       try {
-        const openedNatively = await openSavedMedia(fileUri);
+        const openedNatively = await openSavedMedia(fileUri, mode);
         if (openedNatively) {
           return;
         }
@@ -552,12 +586,14 @@ export default function App() {
 
   if (!splashDone || (!fontsLoaded && !fontError)) {
     return (
-      <View style={styles.loadingScreen}>
-        <AnimatedBrandLogo active size={88} />
+      <Animated.View
+        style={[styles.loadingScreen, { opacity: splashOpacity }]}
+      >
+        <AnimatedBrandLogo variant="splash" size={88} />
         <Text style={styles.splashTitle}>Media Box</Text>
         <Text style={styles.splashSubtitle}>Preparando tudo para você...</Text>
         <StatusBar style="light" />
-      </View>
+      </Animated.View>
     );
   }
 
@@ -592,7 +628,9 @@ export default function App() {
                 onHistoryUpdated={() => refreshHistory()}
                 onDownloadingChange={setDownloading}
                 onShareFile={handleShareFile}
+                onGoToDownloads={() => setActiveTab("downloads")}
                 retryRequest={retryRequest}
+                onRetryHandled={() => setRetryRequest(null)}
               />
             </View>
 
@@ -600,7 +638,6 @@ export default function App() {
               <View style={styles.tabPane}>
                 <DownloadsTab
                   history={history}
-                  loading={tabLoading}
                   downloading={downloading}
                   onRetry={handleRetryDownload}
                   onDeleteMany={(records, deleteFiles) =>
@@ -609,7 +646,7 @@ export default function App() {
                   onDeleteItem={(record, deleteFile) =>
                     void handleDeleteDownloadItem(record, deleteFile)
                   }
-                  onShare={(uri) => void handleShareFile(uri)}
+                  onShare={(uri, mode) => void handleShareFile(uri, mode)}
                 />
               </View>
             ) : null}
@@ -678,19 +715,17 @@ export default function App() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={tab.label}
-                  onPress={() => {
-                    if (tab.key === "downloads" && activeTab !== "downloads") {
-                      setTabLoading(true);
-                      setTimeout(() => setTabLoading(false), 220);
-                    }
-                    setActiveTab(tab.key);
-                  }}
-                  style={[styles.tabItem, active && styles.tabItemActive]}
+                  onPress={() => setActiveTab(tab.key)}
+                  style={({ pressed }) => [
+                    styles.tabItem,
+                    active && styles.tabItemActive,
+                    pressed && styles.tabItemPressed,
+                  ]}
                 >
                   <Ionicons
                     name={active ? tab.activeIcon : tab.icon}
                     size={20}
-                    color={active ? colors.primary : colors.muted}
+                    color={active ? colors.primaryOnTint : colors.muted}
                   />
                   <Text
                     style={[styles.tabLabel, active && styles.tabLabelActive]}
@@ -756,11 +791,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingTop: 8,
+    paddingBottom: Platform.OS === "android" ? 12 : 10,
     gap: 8,
   },
   tabItem: {
     flex: 1,
+    minHeight: 46,
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 6,
@@ -771,6 +808,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chipActiveBg,
     borderWidth: 1,
     borderColor: colors.primary,
+  },
+  tabItemPressed: {
+    opacity: 0.78,
   },
   tabLabel: {
     color: colors.muted,
