@@ -12,7 +12,7 @@
 
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
-| — | — | — | — |
+| MB-37 | P0 | Remodelagem Frontend Craft & Anti-AI-Slop (*Obsidian Emerald* — Estúdio de Mídia / Instrumento Industrial) | `docs/design-preview.html`, `docs/style-guide.md`, `AnimatedBrandLogo` vetorial, `progressFormatter`, correções de clipboard/fila/MIME, `oxlint`, `tsc`, `node --test` e Playwright + `@axe-core/playwright` com 0 violações AA |
 
 ## Concluído
 
