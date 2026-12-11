@@ -7,7 +7,8 @@ import {
   type ComponentRef,
 } from "react";
 import {
-  ActivityIndicator,
+  AccessibilityInfo,
+  Animated,
   AppState,
   Image,
   Keyboard,
@@ -24,6 +25,7 @@ import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { AnimatedBrandLogo } from "../components/AnimatedBrandLogo.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { SeasonalHeaderAccent } from "../components/SeasonalAccent.tsx";
 import { SkeletonCard } from "../components/SkeletonCard.tsx";
 import {
   buildQualityOptions,
@@ -45,7 +47,12 @@ import type {
   HistoryRepository,
 } from "../storage/historyDb.ts";
 import { saveMediaToDeviceLibrary } from "../storage/mediaStorage.ts";
-import { colors, fonts, radii } from "../theme/tokens.ts";
+import { colors, fonts, radii, spacing, tabularNums } from "../theme/tokens.ts";
+import {
+  formatDownloadProgress,
+  validateDownloadSections,
+} from "../utils/progressFormatter.ts";
+import { getActiveSeason } from "../utils/seasonal.ts";
 
 const PLATFORM_LABELS: Record<string, string> = {
   tiktok: "TikTok",
@@ -61,6 +68,17 @@ function formatDuration(seconds: number | null | undefined): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function formatFileSize(bytes: number | null | undefined): string | null {
+  if (bytes === null || bytes === undefined || bytes <= 0) {
+    return null;
+  }
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) {
+    return `~${(mb / 1024).toFixed(1).replace(".", ",")} GB`;
+  }
+  return `~${(mb >= 10 ? mb.toFixed(0) : mb.toFixed(1)).replace(".", ",")} MB`;
 }
 
 interface QueuedDownloadRequest {
@@ -80,8 +98,10 @@ interface HomeScreenProps {
   historyRepo?: HistoryRepository | null;
   onHistoryUpdated?: () => Promise<void>;
   onDownloadingChange?: (downloading: boolean) => void;
-  onShareFile?: (fileUri: string) => Promise<void>;
+  onShareFile?: (fileUri: string, mode?: DownloadMode) => Promise<void>;
+  onGoToDownloads?: () => void;
   retryRequest?: RetryDownloadRequest | null;
+  onRetryHandled?: () => void;
 }
 
 export function HomeScreen({
@@ -90,31 +110,44 @@ export function HomeScreen({
   onHistoryUpdated,
   onDownloadingChange,
   onShareFile,
+  onGoToDownloads,
   retryRequest = null,
+  onRetryHandled,
 }: HomeScreenProps) {
   const defaultExtractor = useMemo(() => new NativeMediaExtractor(), []);
   const extractor = externalExtractor ?? defaultExtractor;
 
   const urlInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const latestUrlInputRef = useRef("");
   const cancelRequestedRef = useRef(false);
+
   const [urlInput, setUrlInput] = useState("");
+  const [urlFocused, setUrlFocused] = useState(false);
+  const [trimFocused, setTrimFocused] = useState(false);
   const [mode, setMode] = useState<DownloadMode>("video");
   const [audioFormat, setAudioFormat] = useState<"m4a" | "mp3">("m4a");
   const [showSectionInput, setShowSectionInput] = useState(false);
   const [downloadSections, setDownloadSections] = useState("");
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
+  const [thumbFailed, setThumbFailed] = useState(false);
   const [selectedFormatId, setSelectedFormatId] = useState<string | undefined>(
     undefined
   );
   const [loadingInfo, setLoadingInfo] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const progressAnim = useRef(new Animated.Value(0)).current;
+
   const [completedModal, setCompletedModal] = useState<{
     title: string;
     savedUri: string;
     albumName: string;
     thumbnailUrl: string | null;
+    mode: DownloadMode;
     modeLabel: string;
+    fileSizeBytes: number | null;
   } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [clipboardBanner, setClipboardBanner] = useState<{
@@ -125,6 +158,50 @@ export function HomeScreen({
   const [queuedDownloads, setQueuedDownloads] = useState<
     QueuedDownloadRequest[]
   >([]);
+
+  useEffect(() => {
+    latestUrlInputRef.current = urlInput;
+  }, [urlInput]);
+
+  useEffect(() => {
+    setThumbFailed(false);
+  }, [mediaInfo?.thumbnailUrl]);
+
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) {
+          setReduceMotion(enabled);
+        }
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      (enabled) => setReduceMotion(enabled)
+    );
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!downloading || !progress) {
+      progressAnim.setValue(0);
+      return;
+    }
+    const ratio = Math.min(1, Math.max(0.04, progress.progress / 100));
+    if (reduceMotion) {
+      progressAnim.setValue(ratio);
+      return;
+    }
+    Animated.timing(progressAnim, {
+      toValue: ratio,
+      duration: 180,
+      useNativeDriver: true,
+    }).start();
+  }, [downloading, progress, progressAnim, reduceMotion]);
 
   const updateDownloading = useCallback(
     (value: boolean) => {
@@ -155,7 +232,7 @@ export function HomeScreen({
       try {
         const info = await extractor.getMediaInfo(validation.url);
         setMediaInfo(info);
-        const options = buildQualityOptions(info.formats, mode);
+        const options = buildQualityOptions(info.formats, mode, audioFormat);
         const preferred = options.find((o) => o.recommended) ?? options[0];
         setSelectedFormatId(preferred?.formatId);
       } catch (error) {
@@ -164,7 +241,7 @@ export function HomeScreen({
         setLoadingInfo(false);
       }
     },
-    [extractor, mode, urlInput]
+    [audioFormat, extractor, mode, urlInput]
   );
 
   const handleSharedUrl = useCallback(
@@ -177,6 +254,7 @@ export function HomeScreen({
 
   useShareIntent(handleSharedUrl);
 
+  // Lê clipboard apenas no mount e quando o app volta ao primeiro plano
   useEffect(() => {
     let active = true;
     async function checkClipboardBanner() {
@@ -186,9 +264,9 @@ export function HomeScreen({
           return;
         }
         const check = validateMediaUrl(text);
-        if (check.ok && check.url !== urlInput.trim()) {
+        if (check.ok && check.url !== latestUrlInputRef.current.trim()) {
           setClipboardBanner({ url: check.url, platform: check.platform });
-        } else {
+        } else if (!check.ok) {
           setClipboardBanner(null);
         }
       } catch {
@@ -205,7 +283,7 @@ export function HomeScreen({
       active = false;
       sub.remove();
     };
-  }, [urlInput]);
+  }, []);
 
   const handlePasteClipboard = useCallback(async () => {
     Keyboard.dismiss();
@@ -235,8 +313,8 @@ export function HomeScreen({
     if (!mediaInfo) {
       return [];
     }
-    return buildQualityOptions(mediaInfo.formats, mode);
-  }, [mediaInfo, mode]);
+    return buildQualityOptions(mediaInfo.formats, mode, audioFormat);
+  }, [audioFormat, mediaInfo, mode]);
 
   useEffect(() => {
     if (!mediaInfo) {
@@ -256,14 +334,30 @@ export function HomeScreen({
     async (
       retryRecord?: DownloadRecord,
       directMode = false,
-      queuedItem?: QueuedDownloadRequest
+      queuedItem?: QueuedDownloadRequest,
+      overrideUrl?: string
     ) => {
       Keyboard.dismiss();
       const targetUrl =
+        overrideUrl ??
         queuedItem?.url ??
         retryRecord?.url ??
         (directMode ? urlInput : (mediaInfo?.url ?? urlInput));
       const targetMode = queuedItem?.mode ?? retryRecord?.mode ?? mode;
+      const targetAudioFormat = queuedItem?.audioFormat ?? audioFormat;
+
+      let validatedSections: string | undefined;
+      if (queuedItem) {
+        validatedSections = queuedItem.downloadSections;
+      } else if (showSectionInput && downloadSections.trim().length > 0) {
+        const secCheck = validateDownloadSections(downloadSections);
+        if (!secCheck.ok) {
+          setErrorMessage(secCheck.error);
+          return;
+        }
+        validatedSections = secCheck.value;
+      }
+
       const validation = validateMediaUrl(targetUrl);
       if (!validation.ok) {
         setErrorMessage(validation.error);
@@ -280,8 +374,8 @@ export function HomeScreen({
             {
               url: validation.url,
               mode: targetMode,
-              audioFormat,
-              downloadSections: showSectionInput ? downloadSections : undefined,
+              audioFormat: targetAudioFormat,
+              downloadSections: validatedSections,
             },
           ];
         });
@@ -343,8 +437,8 @@ export function HomeScreen({
           url: validation.url,
           mode: targetMode,
           formatId: retryRecord || directMode ? undefined : selectedFormatId,
-          audioFormat: targetMode === "audio" ? audioFormat : undefined,
-          downloadSections: showSectionInput ? downloadSections : undefined,
+          audioFormat: targetMode === "audio" ? targetAudioFormat : undefined,
+          downloadSections: validatedSections,
           onProgress: (prog: DownloadProgress) => {
             if (!cancelRequestedRef.current) {
               setProgress(prog);
@@ -376,7 +470,9 @@ export function HomeScreen({
           savedUri: saved.savedUri,
           albumName: saved.albumName,
           thumbnailUrl: result.thumbnailUrl ?? mediaInfo?.thumbnailUrl ?? null,
+          mode: result.mode,
           modeLabel: result.mode === "audio" ? "Áudio" : "Vídeo",
+          fileSizeBytes: result.fileSizeBytes ?? null,
         });
       } catch (error) {
         if (cancelRequestedRef.current) {
@@ -431,10 +527,12 @@ export function HomeScreen({
     if (!retryRequest) {
       return;
     }
-    setUrlInput(retryRequest.record.url);
-    setMode(retryRequest.record.mode);
-    void handleDownload(retryRequest.record);
-  }, [retryRequest, handleDownload]);
+    const targetRecord = retryRequest.record;
+    setUrlInput(targetRecord.url);
+    setMode(targetRecord.mode);
+    onRetryHandled?.();
+    void handleDownload(targetRecord);
+  }, [retryRequest, handleDownload, onRetryHandled]);
 
   useEffect(() => {
     if (!downloading && queuedDownloads.length > 0) {
@@ -446,6 +544,26 @@ export function HomeScreen({
     }
   }, [downloading, handleDownload, queuedDownloads]);
 
+  const progressScaleTranslate =
+    trackWidth > 0
+      ? progressAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-trackWidth / 2, 0],
+        })
+      : 0;
+
+  const formattedProgressText = progress
+    ? formatDownloadProgress(progress)
+    : null;
+  const directPct = progress
+    ? Math.round(Math.min(100, Math.max(0, progress.progress)))
+    : 0;
+
+  const completedSizeLabel = completedModal
+    ? formatFileSize(completedModal.fileSizeBytes)
+    : null;
+  const activeSeason = getActiveSeason();
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
@@ -456,10 +574,16 @@ export function HomeScreen({
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <AnimatedBrandLogo active={loadingInfo || downloading} size={46} />
+          <AnimatedBrandLogo
+            active={loadingInfo || downloading}
+            size={46}
+            showSeasonal={activeSeason !== null}
+            season={activeSeason}
+          />
           <View style={styles.flex}>
             <Text style={styles.title}>Media Box</Text>
           </View>
+          {activeSeason ? <SeasonalHeaderAccent season={activeSeason} /> : null}
         </View>
 
         <View style={styles.card}>
@@ -467,11 +591,18 @@ export function HomeScreen({
           <View style={styles.inputRow}>
             <TextInput
               ref={urlInputRef}
-              style={[styles.input, styles.flex, { minWidth: 0 }]}
+              style={[
+                styles.input,
+                styles.flex,
+                { minWidth: 0 },
+                urlFocused && styles.inputFocused,
+              ]}
               placeholder="URL do YouTube, TikTok, Instagram ou X/Twitter"
               placeholderTextColor={colors.muted}
               value={urlInput}
               onChangeText={setUrlInput}
+              onFocus={() => setUrlFocused(true)}
+              onBlur={() => setUrlFocused(false)}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -482,17 +613,20 @@ export function HomeScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Colar link da área de transferência"
-              hitSlop={6}
+              hitSlop={4}
               onPress={() => void handlePasteClipboard()}
-              style={styles.iconActionBtn}
+              style={({ pressed }) => [
+                styles.iconActionBtn,
+                pressed && styles.pressed,
+              ]}
             >
-              <Ionicons name="copy-outline" size={18} color={colors.text} />
+              <Ionicons name="clipboard-outline" size={18} color={colors.text} />
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Limpar campo de link"
-              hitSlop={6}
+              hitSlop={4}
               onPress={() => {
                 Keyboard.dismiss();
                 urlInputRef.current?.clear();
@@ -502,34 +636,87 @@ export function HomeScreen({
                 setErrorMessage(null);
                 setCompletedModal(null);
               }}
-              style={styles.iconActionBtn}
+              style={({ pressed }) => [
+                styles.iconActionBtn,
+                pressed && styles.pressed,
+              ]}
             >
               <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
 
           {clipboardBanner ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Colar link detectado da área de transferência"
-              onPress={() => {
-                setUrlInput(clipboardBanner.url);
-                setClipboardBanner(null);
-              }}
-              style={styles.clipboardBanner}
-            >
-              <Ionicons
-                name="clipboard-outline"
-                size={15}
-                color={colors.primary}
-              />
-              <Text style={styles.clipboardBannerText} numberOfLines={1}>
-                Link do{" "}
-                {PLATFORM_LABELS[clipboardBanner.platform] ??
-                  clipboardBanner.platform}{" "}
-                detectado — Colar
-              </Text>
-            </Pressable>
+            <View style={styles.clipboardCard}>
+              <View style={styles.clipboardHeader}>
+                <View style={styles.flex}>
+                  <Text style={styles.clipboardTitle} numberOfLines={1}>
+                    Link do{" "}
+                    {PLATFORM_LABELS[clipboardBanner.platform] ??
+                      clipboardBanner.platform}{" "}
+                    detectado
+                  </Text>
+                  <Text style={styles.clipboardUrl} numberOfLines={1}>
+                    {clipboardBanner.url}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Dispensar link detectado"
+                  onPress={() => setClipboardBanner(null)}
+                  style={({ pressed }) => [
+                    styles.clipboardDismissBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name="close"
+                    size={18}
+                    color={colors.chipActiveText}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={styles.clipboardActionsRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Baixar agora link detectado"
+                  onPress={() => {
+                    const detectedUrl = clipboardBanner.url;
+                    setUrlInput(detectedUrl);
+                    setClipboardBanner(null);
+                    void handleDownload(undefined, true, undefined, detectedUrl);
+                  }}
+                  style={({ pressed }) => [
+                    styles.clipboardPrimaryBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name="flash-outline"
+                    size={15}
+                    color={colors.primaryText}
+                  />
+                  <Text style={styles.clipboardPrimaryText}>Baixar agora</Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Escolher qualidade do link detectado"
+                  onPress={() => {
+                    const detectedUrl = clipboardBanner.url;
+                    setUrlInput(detectedUrl);
+                    setClipboardBanner(null);
+                    void handleFetchInfo(detectedUrl);
+                  }}
+                  style={({ pressed }) => [
+                    styles.clipboardSecondaryBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.clipboardSecondaryText}>Escolher</Text>
+                </Pressable>
+              </View>
+            </View>
           ) : null}
 
           <View style={styles.modeRow}>
@@ -540,16 +727,12 @@ export function HomeScreen({
                 setMode("video");
                 setSelectedFormatId(undefined);
               }}
-              style={[
+              style={({ pressed }) => [
                 styles.modeChip,
                 mode === "video" && styles.modeChipActive,
+                pressed && styles.pressed,
               ]}
             >
-              <Ionicons
-                name="videocam-outline"
-                size={16}
-                color={mode === "video" ? colors.chipActiveText : colors.muted}
-              />
               <Text
                 style={[
                   styles.modeChipText,
@@ -567,16 +750,12 @@ export function HomeScreen({
                 setMode("audio");
                 setSelectedFormatId(undefined);
               }}
-              style={[
+              style={({ pressed }) => [
                 styles.modeChip,
                 mode === "audio" && styles.modeChipActive,
+                pressed && styles.pressed,
               ]}
             >
-              <Ionicons
-                name="musical-notes-outline"
-                size={16}
-                color={mode === "audio" ? colors.chipActiveText : colors.muted}
-              />
               <Text
                 style={[
                   styles.modeChipText,
@@ -597,9 +776,10 @@ export function HomeScreen({
                     key={fmt}
                     accessibilityRole="button"
                     onPress={() => setAudioFormat(fmt)}
-                    style={[
+                    style={({ pressed }) => [
                       styles.subOptionChip,
                       active && styles.subOptionChipActive,
+                      pressed && styles.pressed,
                     ]}
                   >
                     <Text
@@ -619,12 +799,15 @@ export function HomeScreen({
           <Pressable
             accessibilityRole="button"
             onPress={() => setShowSectionInput((prev) => !prev)}
-            style={styles.trimToggleRow}
+            style={({ pressed }) => [
+              styles.trimToggleRow,
+              pressed && styles.pressed,
+            ]}
           >
             <Ionicons
               name="cut-outline"
-              size={14}
-              color={showSectionInput ? colors.primary : colors.muted}
+              size={15}
+              color={showSectionInput ? colors.primaryOnTint : colors.muted}
             />
             <Text style={styles.trimToggleText}>
               {showSectionInput
@@ -635,11 +818,13 @@ export function HomeScreen({
 
           {showSectionInput ? (
             <TextInput
-              style={styles.trimInput}
+              style={[styles.trimInput, trimFocused && styles.inputFocused]}
               placeholder="Ex: 00:30-01:15"
               placeholderTextColor={colors.muted}
               value={downloadSections}
               onChangeText={setDownloadSections}
+              onFocus={() => setTrimFocused(true)}
+              onBlur={() => setTrimFocused(false)}
               autoCapitalize="none"
               autoCorrect={false}
             />
@@ -651,14 +836,15 @@ export function HomeScreen({
               accessibilityLabel="Buscar informações da mídia"
               disabled={loadingInfo || downloading}
               onPress={() => void handleFetchInfo()}
-              style={[
+              style={({ pressed }) => [
                 styles.primaryBtn,
                 styles.flex,
                 (loadingInfo || downloading) && styles.btnDisabled,
+                pressed && styles.pressed,
               ]}
             >
               {loadingInfo ? (
-                <ActivityIndicator color={colors.primaryText} />
+                <AnimatedBrandLogo variant="inline" size={18} loop />
               ) : (
                 <View style={styles.btnContent}>
                   <Ionicons
@@ -679,15 +865,20 @@ export function HomeScreen({
                   : "Baixar direto na melhor qualidade"
               }
               onPress={() => void handleDownload(undefined, true)}
-              style={styles.directBtn}
+              style={({ pressed }) => [
+                styles.directBtn,
+                pressed && styles.pressed,
+              ]}
             >
               <Ionicons
                 name={downloading ? "add-circle-outline" : "flash-outline"}
                 size={18}
-                color={colors.primary}
+                color={colors.primaryOnTint}
               />
               <Text style={styles.directBtnText}>
-                {downloading ? "Na fila" : "Direto"}
+                {downloading
+                  ? "Na fila"
+                  : "Direto"}
               </Text>
             </Pressable>
           </View>
@@ -697,9 +888,9 @@ export function HomeScreen({
               <Ionicons
                 name="layers-outline"
                 size={14}
-                color={colors.chipActiveText}
+                color={colors.primaryOnTint}
               />
-              <Text style={styles.queuePillText}>
+              <Text style={[styles.queuePillText, tabularNums]}>
                 Na fila: {queuedDownloads.length}{" "}
                 {queuedDownloads.length === 1 ? "download" : "downloads"}
               </Text>
@@ -708,26 +899,46 @@ export function HomeScreen({
 
           {!mediaInfo && downloading && progress ? (
             <View style={styles.progressSection}>
-              <View style={styles.progressTrack}>
-                <View
+              <View style={styles.progressHeaderRow}>
+                <Text style={styles.progressDirectLabel}>
+                  Baixando no modo direto
+                </Text>
+                <Text style={[styles.progressPctText, tabularNums]}>
+                  {directPct}%
+                </Text>
+              </View>
+              <View
+                style={styles.progressTrack}
+                onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+              >
+                <Animated.View
                   style={[
                     styles.progressFill,
                     {
-                      width: `${Math.min(100, Math.max(4, progress.progress))}%`,
+                      transform: [
+                        { translateX: progressScaleTranslate },
+                        { scaleX: progressAnim },
+                      ],
                     },
                   ]}
                 />
               </View>
-              {progress.speedText ? (
-                <Text style={styles.progressMeta} numberOfLines={1}>
-                  {progress.speedText}
+              {formattedProgressText ? (
+                <Text
+                  style={[styles.progressMeta, tabularNums]}
+                  numberOfLines={1}
+                >
+                  {formattedProgressText}
                 </Text>
               ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cancelar download em andamento"
                 onPress={handleCancelDownload}
-                style={styles.cancelBtn}
+                style={({ pressed }) => [
+                  styles.cancelBtn,
+                  pressed && styles.pressed,
+                ]}
               >
                 <Ionicons
                   name="stop-circle-outline"
@@ -751,7 +962,7 @@ export function HomeScreen({
             <Ionicons
               name="share-social-outline"
               size={18}
-              color={colors.primary}
+              color={colors.primaryOnTint}
             />
             <Text style={styles.emptyHintText}>
               Dica: você também pode compartilhar um vídeo direto do YouTube,
@@ -765,14 +976,23 @@ export function HomeScreen({
         {mediaInfo ? (
           <View style={styles.card}>
             <View style={styles.mediaHeader}>
-              {mediaInfo.thumbnailUrl ? (
+              {mediaInfo.thumbnailUrl && !thumbFailed ? (
                 <Image
                   source={{ uri: mediaInfo.thumbnailUrl }}
                   style={styles.thumbnail}
+                  onError={() => setThumbFailed(true)}
                 />
-              ) : null}
+              ) : (
+                <View style={styles.thumbnailFallback}>
+                  <Ionicons
+                    name="film-outline"
+                    size={22}
+                    color={colors.primaryOnTint}
+                  />
+                </View>
+              )}
               <View style={styles.flex}>
-                <Text style={styles.badge}>
+                <Text style={[styles.badge, tabularNums]}>
                   {PLATFORM_LABELS[mediaInfo.platform] ?? mediaInfo.platform}
                   {mediaInfo.durationSeconds
                     ? ` • ${formatDuration(mediaInfo.durationSeconds)}`
@@ -792,6 +1012,10 @@ export function HomeScreen({
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => setShowAllQualities((prev) => !prev)}
+                      style={({ pressed }) => [
+                        styles.toggleQualitiesBtn,
+                        pressed && styles.pressed,
+                      ]}
                     >
                       <Text style={styles.toggleQualitiesText}>
                         {showAllQualities
@@ -812,25 +1036,35 @@ export function HomeScreen({
                         key={opt.id}
                         accessibilityRole="button"
                         onPress={() => setSelectedFormatId(opt.formatId)}
-                        style={[
+                        style={({ pressed }) => [
                           styles.qualityChip,
                           active && styles.qualityChipActive,
+                          pressed && styles.pressed,
                         ]}
                       >
                         <View style={styles.qualityTitleRow}>
                           <Text
                             style={[
                               styles.qualityChipText,
+                              tabularNums,
                               active && styles.qualityChipTextActive,
                             ]}
+                            numberOfLines={1}
                           >
                             {opt.tierLabel}
                           </Text>
                           {opt.recommended ? (
-                            <Text style={styles.recommendedTag}>Recomendado</Text>
+                            <Text style={styles.recommendedTag}>Rec</Text>
                           ) : null}
                         </View>
-                        <Text style={styles.qualitySubText}>
+                        <Text
+                          style={[
+                            styles.qualitySubText,
+                            tabularNums,
+                            active && styles.qualityChipTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
                           {opt.subtitle}
                         </Text>
                       </Pressable>
@@ -845,7 +1079,11 @@ export function HomeScreen({
               accessibilityLabel="Baixar mídia selecionada"
               disabled={downloading}
               onPress={() => void handleDownload()}
-              style={[styles.primaryBtn, downloading && styles.btnDisabled]}
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                downloading && styles.btnDisabled,
+                pressed && styles.pressed,
+              ]}
             >
               <View style={styles.btnContent}>
                 <Ionicons
@@ -853,18 +1091,19 @@ export function HomeScreen({
                   size={18}
                   color={colors.primaryText}
                 />
-                <Text style={styles.primaryBtnText}>
+                <Text style={[styles.primaryBtnText, tabularNums]}>
                   {downloading
                     ? `Baixando... ${Math.round(progress?.progress ?? 0)}%`
                     : (() => {
                         const selected = qualityOptions.find(
                           (o) => o.formatId === selectedFormatId
                         );
-                        const mb =
-                          selected?.sizeBytes && selected.sizeBytes > 0
-                            ? ` • ~${(selected.sizeBytes / (1024 * 1024)).toFixed(selected.sizeBytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`
-                            : "";
-                        return `Baixar ${mode === "audio" ? "Áudio" : "Vídeo"}${mb}`;
+                        const mb = selected?.sizeBytes
+                          ? formatFileSize(selected.sizeBytes)
+                          : null;
+                        return `Baixar ${mode === "audio" ? "Áudio" : "Vídeo"}${
+                          mb ? ` • ${mb}` : ""
+                        }`;
                       })()}
                 </Text>
               </View>
@@ -872,31 +1111,43 @@ export function HomeScreen({
 
             {downloading && progress ? (
               <View style={styles.progressSection}>
-                <View style={styles.progressTrack}>
-                  <View
+                <View
+                  style={styles.progressTrack}
+                  onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+                >
+                  <Animated.View
                     style={[
                       styles.progressFill,
                       {
-                        width: `${Math.min(100, Math.max(4, progress.progress))}%`,
+                        transform: [
+                          { translateX: progressScaleTranslate },
+                          { scaleX: progressAnim },
+                        ],
                       },
                     ]}
                   />
                 </View>
-                {progress.speedText ? (
-                  <Text style={styles.progressMeta} numberOfLines={1}>
-                    {progress.speedText}
+                {formattedProgressText ? (
+                  <Text
+                    style={[styles.progressMeta, tabularNums]}
+                    numberOfLines={1}
+                  >
+                    {formattedProgressText}
                   </Text>
                 ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Cancelar download em andamento"
                   onPress={handleCancelDownload}
-                  style={styles.cancelBtn}
+                  style={({ pressed }) => [
+                    styles.cancelBtn,
+                    pressed && styles.pressed,
+                  ]}
                 >
                   <Ionicons
                     name="stop-circle-outline"
                     size={16}
-                    color={colors.danger}
+                    color={colors.dangerText}
                   />
                   <Text style={styles.cancelBtnText}>Cancelar download</Text>
                 </Pressable>
@@ -914,7 +1165,9 @@ export function HomeScreen({
             ? {
                 title: completedModal.title,
                 subtitle: `Salvo em ${completedModal.albumName}`,
-                badge: completedModal.modeLabel,
+                badge: completedSizeLabel
+                  ? `${completedModal.modeLabel} · ${completedSizeLabel}`
+                  : completedModal.modeLabel,
                 thumbnailUrl: completedModal.thumbnailUrl,
               }
             : undefined
@@ -929,7 +1182,19 @@ export function HomeScreen({
                         label: "Abrir / Compartilhar",
                         variant: "primary" as const,
                         onPress: () =>
-                          void onShareFile(completedModal.savedUri),
+                          void onShareFile(
+                            completedModal.savedUri,
+                            completedModal.mode
+                          ),
+                      },
+                    ]
+                  : []),
+                ...(onGoToDownloads
+                  ? [
+                      {
+                        label: "Ver em Downloads",
+                        variant: "default" as const,
+                        onPress: onGoToDownloads,
                       },
                     ]
                   : []),
@@ -950,31 +1215,28 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  pressed: {
+    opacity: 0.78,
+  },
   scrollContent: {
-    padding: 20,
-    gap: 16,
+    padding: spacing.xl,
+    gap: spacing.lg,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.display,
     fontSize: 26,
   },
-  subtitle: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: 13,
-    marginTop: 2,
-  },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 16,
-    gap: 12,
+    borderRadius: radii.card,
+    padding: radii.cardPadding,
+    gap: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -986,46 +1248,114 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: spacing.sm,
   },
   iconActionBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.md,
-    backgroundColor: colors.border,
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: radii.inner,
+    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     alignItems: "center",
     justifyContent: "center",
   },
   input: {
+    minHeight: 44,
     backgroundColor: colors.inputBg,
     color: colors.text,
     fontFamily: fonts.mono,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 10,
     fontSize: 13,
   },
-  rowGap: {
+  inputFocused: {
+    borderColor: colors.borderFocus,
+  },
+  clipboardCard: {
+    padding: 10,
+    borderRadius: radii.preview,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.chipActiveBg,
+    gap: spacing.sm,
+  },
+  clipboardHeader: {
     flexDirection: "row",
-    gap: 10,
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  clipboardTitle: {
+    color: colors.chipActiveText,
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+  },
+  clipboardUrl: {
+    color: colors.primaryOnTint,
+    fontFamily: fonts.mono,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  clipboardDismissBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: radii.inner,
+    backgroundColor: "rgba(9, 9, 11, 0.35)",
+    borderWidth: 1,
+    borderColor: "rgba(110, 231, 183, 0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clipboardActionsRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  clipboardPrimaryBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: radii.inner,
+    backgroundColor: colors.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+  },
+  clipboardPrimaryText: {
+    color: colors.primaryText,
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+  },
+  clipboardSecondaryBtn: {
+    minHeight: 44,
+    borderRadius: radii.inner,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderInput,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  clipboardSecondaryText: {
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
   },
   modeRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: spacing.sm,
   },
   modeChip: {
     flex: 1,
-    flexDirection: "row",
-    gap: 6,
+    minHeight: 44,
     paddingVertical: 10,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1042,25 +1372,28 @@ const styles = StyleSheet.create({
     color: colors.chipActiveText,
   },
   primaryBtn: {
+    minHeight: 44,
     backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 13,
+    borderRadius: radii.inner,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     alignItems: "center",
     justifyContent: "center",
   },
   actionButtonsRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: spacing.sm,
     alignItems: "stretch",
   },
   directBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: radii.md,
+    paddingVertical: 12,
+    borderRadius: radii.inner,
     borderWidth: 1,
     borderColor: colors.primary,
     backgroundColor: colors.chipActiveBg,
@@ -1080,30 +1413,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyBold,
     fontSize: 15,
   },
-  secondaryBtn: {
-    flexDirection: "row",
-    gap: 6,
-    backgroundColor: colors.inputBg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryBtnText: {
-    color: colors.text,
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
-  },
   btnDisabled: {
     opacity: 0.6,
   },
   errorBox: {
     backgroundColor: colors.dangerBg,
-    borderRadius: radii.md,
-    padding: 12,
+    borderRadius: radii.card,
+    padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.danger,
   },
@@ -1112,47 +1428,29 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 14,
   },
-  successBox: {
-    backgroundColor: colors.successBg,
-    borderRadius: radii.md,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.success,
-    gap: 10,
-  },
-  successText: {
-    color: colors.successText,
-    fontFamily: fonts.body,
-    fontSize: 14,
-  },
-  shareSavedBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: colors.primary,
-    borderRadius: radii.sm,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-  },
-  shareSavedBtnText: {
-    color: colors.primaryText,
-    fontFamily: fonts.bodyBold,
-    fontSize: 13,
-  },
   mediaHeader: {
     flexDirection: "row",
-    gap: 12,
+    gap: spacing.md,
     alignItems: "center",
   },
   thumbnail: {
     width: 84,
     height: 60,
-    borderRadius: radii.sm,
+    borderRadius: radii.thumb,
     backgroundColor: colors.inputBg,
   },
+  thumbnailFallback: {
+    width: 84,
+    height: 60,
+    borderRadius: radii.thumb,
+    backgroundColor: colors.inputBg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   badge: {
-    color: colors.primary,
+    color: colors.primaryOnTint,
     fontFamily: fonts.bodyBold,
     fontSize: 12,
     marginBottom: 4,
@@ -1163,25 +1461,31 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   qualitySection: {
-    gap: 8,
+    gap: spacing.sm,
   },
   qualityHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
+  toggleQualitiesBtn: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
   toggleQualitiesText: {
-    color: colors.primary,
+    color: colors.primaryOnTint,
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
   },
   qualityTitleRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 6,
   },
   recommendedTag: {
-    color: colors.primary,
+    color: colors.primaryOnTint,
     fontFamily: fonts.bodyBold,
     fontSize: 10,
   },
@@ -1193,15 +1497,19 @@ const styles = StyleSheet.create({
   qualityList: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: spacing.sm,
   },
   qualityChip: {
+    flexBasis: "48%",
+    flexGrow: 1,
+    minHeight: 54,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: radii.sm,
+    paddingVertical: 8,
+    borderRadius: radii.inner,
     backgroundColor: colors.inputBg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
+    justifyContent: "center",
   },
   qualityChipActive: {
     borderColor: colors.primary,
@@ -1211,6 +1519,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
+    flexShrink: 1,
   },
   qualityChipTextActive: {
     color: colors.chipActiveText,
@@ -1222,31 +1531,50 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   progressSection: {
-    gap: 6,
+    gap: 8,
+  },
+  progressHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  progressDirectLabel: {
+    color: colors.text,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
+  progressPctText: {
+    color: colors.primaryOnTint,
+    fontFamily: fonts.bodyBold,
+    fontSize: 12,
   },
   progressTrack: {
     height: 8,
     borderRadius: 4,
     backgroundColor: colors.inputBg,
     overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   progressFill: {
+    width: "100%",
     height: "100%",
     backgroundColor: colors.primary,
   },
   cancelBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     paddingVertical: 8,
-    borderRadius: radii.sm,
+    borderRadius: radii.inner,
     borderWidth: 1,
-    borderColor: "rgba(239, 68, 68, 0.35)",
-    backgroundColor: "rgba(239, 68, 68, 0.08)",
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerBg,
   },
   cancelBtnText: {
-    color: colors.danger,
+    color: colors.dangerText,
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
   },
@@ -1255,35 +1583,20 @@ const styles = StyleSheet.create({
     fontFamily: fonts.mono,
     fontSize: 11,
   },
-  clipboardBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.chipActiveBg,
-  },
-  clipboardBannerText: {
-    flex: 1,
-    color: colors.chipActiveText,
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-  },
   subOptionsRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: spacing.sm,
   },
   subOptionChip: {
     flex: 1,
+    minHeight: 44,
     paddingVertical: 8,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     backgroundColor: colors.inputBg,
     alignItems: "center",
+    justifyContent: "center",
   },
   subOptionChipActive: {
     borderColor: colors.primary,
@@ -1298,11 +1611,12 @@ const styles = StyleSheet.create({
     color: colors.chipActiveText,
   },
   trimToggleRow: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     alignSelf: "flex-start",
-    paddingVertical: 2,
+    paddingVertical: 6,
   },
   trimToggleText: {
     color: colors.muted,
@@ -1310,10 +1624,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   trimInput: {
+    minHeight: 44,
     backgroundColor: colors.inputBg,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderInput,
     color: colors.text,
     fontFamily: fonts.mono,
     fontSize: 13,
@@ -1325,7 +1640,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    borderRadius: radii.card,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,

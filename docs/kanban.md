@@ -18,6 +18,7 @@
 
 | ID | Prioridade | Cartão | Critério de verificação |
 | :--- | :--- | :--- | :--- |
+| MB-37 | P0 | Remodelagem Frontend Craft & Anti-AI-Slop (*Obsidian Emerald* — Estúdio de Mídia / Instrumento Industrial) + elementos sazonais de Natal | `docs/design-preview.html`, `docs/style-guide.md`, `AnimatedBrandLogo` vetorial, `progressFormatter`, `seasonal`, correções de clipboard/fila/MIME, `oxlint`, `tsc`, `55` testes `node --test`, `e2e:isolated`, `doctor` e Playwright + `@axe-core/playwright` com `0` violações AA |
 | MB-00 | P0 | Onboarding do repositório com `savano-playbook` (`AGENTS.md`, `.savano-playbook/`, skills, hooks, template de PR) + estudo exploratório | Estrutura completa sincronizada, `docs/backlog-exploratorio.md` e `docs/kanban.md` criados |
 | MB-01 | P0 | Decidir arquitetura do motor (On-device Android vs API `yt-dlp`) e registrar ADR | Decisão on-device registrada em `docs/adr-001-motor-download.md` |
 | MB-02 | P0 | Inicializar projeto Expo/React Native TypeScript com `oxlint`, `tsconfig` `strict: true` e `SafeErrorBoundary` | `oxlint`, `tsc --noEmit` e `node --test` verdes com `SafeErrorBoundary` na raiz |

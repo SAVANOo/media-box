@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, StyleSheet, View } from "react-native";
 import { colors, radii } from "../theme/tokens.ts";
 
 interface SkeletonCardProps {
@@ -10,9 +10,37 @@ interface SkeletonCardProps {
  * Esqueleto animado para estados de carregamento entre abas e buscas de mídia.
  */
 export function SkeletonCard({ variant = "preview" }: SkeletonCardProps) {
-  const pulse = useRef(new Animated.Value(0.45)).current;
+  const pulse = useRef(new Animated.Value(0.65)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) {
+          setReduceMotion(enabled);
+        }
+      })
+      .catch(() => {});
+
+    const sub = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      (enabled) => {
+        setReduceMotion(enabled);
+      }
+    );
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0.65);
+      return;
+    }
+
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -31,7 +59,7 @@ export function SkeletonCard({ variant = "preview" }: SkeletonCardProps) {
     return () => {
       loop.stop();
     };
-  }, [pulse]);
+  }, [pulse, reduceMotion]);
 
   if (variant === "list") {
     return (
@@ -67,8 +95,8 @@ export function SkeletonCard({ variant = "preview" }: SkeletonCardProps) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 16,
+    borderRadius: radii.card,
+    padding: radii.cardPadding,
     gap: 12,
     borderWidth: 1,
     borderColor: colors.border,
@@ -81,7 +109,7 @@ const styles = StyleSheet.create({
   thumb: {
     width: 96,
     height: 64,
-    borderRadius: radii.sm,
+    borderRadius: radii.inner,
     backgroundColor: colors.border,
   },
   linesCol: {
@@ -112,18 +140,18 @@ const styles = StyleSheet.create({
   },
   chip: {
     flex: 1,
-    height: 30,
-    borderRadius: radii.sm,
+    height: 36,
+    borderRadius: radii.inner,
     backgroundColor: colors.border,
   },
   button: {
     height: 44,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     backgroundColor: colors.border,
   },
   listRow: {
     height: 54,
-    borderRadius: radii.md,
+    borderRadius: radii.inner,
     backgroundColor: colors.border,
   },
 });
