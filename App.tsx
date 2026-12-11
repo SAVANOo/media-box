@@ -351,7 +351,7 @@ export default function App() {
       return;
     }
     return appLogger.subscribe((entry) => {
-      const payload = toSanitizedTelemetryPayload(entry, "0.3.2");
+      const payload = toSanitizedTelemetryPayload(entry, "0.3.3");
       void telemetryQueue
         .enqueue(payload)
         .then(() => telemetryQueue.countPending())
