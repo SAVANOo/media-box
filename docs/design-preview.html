@@ -213,6 +213,26 @@
     .app-title { font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1.15; }
     .app-sub { font-size: 12px; color: var(--muted); }
 
+    /* Seasonal Christmas Accents (1 Dez – 6 Jan) */
+    .seasonal-hat {
+      position: absolute;
+      top: -11px;
+      left: -6px;
+      width: 24px;
+      height: 22px;
+      pointer-events: none;
+      transform: rotate(-16deg);
+      display: none;
+    }
+    .seasonal-stars {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    body.season-christmas .seasonal-hat { display: block; }
+    body.season-christmas .seasonal-stars { display: flex; }
+
     /* Cards & Concentric Radii */
     .card {
       background: var(--surface);
@@ -492,6 +512,10 @@
       color: var(--muted);
     }
 
+    .quality-cell.active .quality-sub {
+      color: var(--chip-text);
+    }
+
     /* Progress */
     .progress-track {
       height: 8px;
@@ -729,6 +753,7 @@
         <button type="button" class="pill-btn" data-view="progresso">Progresso &amp; Concluído</button>
         <button type="button" class="pill-btn" data-view="downloads">Downloads</button>
         <button type="button" class="pill-btn" data-view="ajustes">Ajustes</button>
+        <button type="button" class="pill-btn" id="season-toggle" aria-pressed="false">Sazonal: Natal (1 Dez – 6 Jan)</button>
       </nav>
     </header>
 
@@ -742,6 +767,11 @@
               <div class="app-header">
                 <div class="brand-row">
                   <div class="brand-mark" aria-hidden="true">
+                    <svg class="seasonal-hat" viewBox="0 0 24 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M12 3L4 16H20L12 3Z" fill="#DC2626"/>
+                      <rect x="2.5" y="15" width="19" height="4.2" rx="2.1" fill="#F8FAFC"/>
+                      <circle cx="12" cy="3" r="2.6" fill="#F8FAFC"/>
+                    </svg>
                     <div class="brand-mark-frame">
                       <div class="brand-mark-stem"></div>
                       <div class="brand-mark-head"></div>
@@ -752,6 +782,14 @@
                     <div class="app-title">Media Box</div>
                     <div class="app-sub">YouTube · TikTok · Instagram · X</div>
                   </div>
+                </div>
+                <div class="seasonal-stars" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M8 0L9.6 6.4L16 8L9.6 9.6L8 16L6.4 9.6L0 8L6.4 6.4L8 0Z" fill="#F59E0B"/>
+                  </svg>
+                  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style="margin-top:6px;">
+                    <path d="M8 0L9.6 6.4L16 8L9.6 9.6L8 16L6.4 9.6L0 8L6.4 6.4L8 0Z" fill="#FDE68A"/>
+                  </svg>
                 </div>
               </div>
 
@@ -932,15 +970,15 @@
             </div>
 
             <div class="tab-bar" role="tablist" aria-label="Abas do aplicativo">
-              <div class="tab-item active" data-tab="baixar">
+              <div class="tab-item active" role="tab" aria-selected="true" data-tab="baixar">
                 <span class="tab-dot">⬇</span>
                 <span>Baixar</span>
               </div>
-              <div class="tab-item" data-tab="downloads">
+              <div class="tab-item" role="tab" aria-selected="false" data-tab="downloads">
                 <span>📁</span>
                 <span>Downloads</span>
               </div>
-              <div class="tab-item" data-tab="ajustes">
+              <div class="tab-item" role="tab" aria-selected="false" data-tab="ajustes">
                 <span>⚙</span>
                 <span>Ajustes</span>
               </div>
@@ -1021,11 +1059,39 @@
       buttons.forEach((btn) => btn.classList.toggle("active", btn.dataset.view === name));
       views.forEach((view) => view.classList.toggle("active", view.id === `view-${name}`));
       const targetTab = name === "progresso" ? "baixar" : name;
-      tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === targetTab));
+      tabs.forEach((tab) => {
+        const isActive = tab.dataset.tab === targetTab;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-selected", isActive ? "true" : "false");
+      });
     }
 
     buttons.forEach((btn) => {
       btn.addEventListener("click", () => activateView(btn.dataset.view));
+    });
+
+    const seasonToggle = document.getElementById("season-toggle");
+    function isDefaultChristmas() {
+      const now = new Date();
+      const m = now.getMonth();
+      const d = now.getDate();
+      return (m === 11 && d >= 1) || (m === 0 && d <= 6);
+    }
+    function setSeasonChristmas(active) {
+      document.body.classList.toggle("season-christmas", active);
+      seasonToggle.classList.toggle("active", active);
+      seasonToggle.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    const seasonParam = new URLSearchParams(window.location.search).get("season");
+    setSeasonChristmas(
+      seasonParam === "christmas"
+        ? true
+        : seasonParam === "off"
+        ? false
+        : isDefaultChristmas()
+    );
+    seasonToggle.addEventListener("click", () => {
+      setSeasonChristmas(!document.body.classList.contains("season-christmas"));
     });
   </script>
 </body>

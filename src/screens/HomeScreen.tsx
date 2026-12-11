@@ -25,6 +25,7 @@ import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { AnimatedBrandLogo } from "../components/AnimatedBrandLogo.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { SeasonalStars } from "../components/SeasonalAccent.tsx";
 import { SkeletonCard } from "../components/SkeletonCard.tsx";
 import {
   buildQualityOptions,
@@ -51,6 +52,7 @@ import {
   formatDownloadProgress,
   validateDownloadSections,
 } from "../utils/progressFormatter.ts";
+import { isChristmasSeason } from "../utils/seasonal.ts";
 
 const PLATFORM_LABELS: Record<string, string> = {
   tiktok: "TikTok",
@@ -560,6 +562,7 @@ export function HomeScreen({
   const completedSizeLabel = completedModal
     ? formatFileSize(completedModal.fileSizeBytes)
     : null;
+  const christmasActive = isChristmasSeason();
 
   return (
     <KeyboardAvoidingView
@@ -571,10 +574,15 @@ export function HomeScreen({
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <AnimatedBrandLogo active={loadingInfo || downloading} size={46} />
+          <AnimatedBrandLogo
+            active={loadingInfo || downloading}
+            size={46}
+            showSeasonal={christmasActive}
+          />
           <View style={styles.flex}>
             <Text style={styles.title}>Media Box</Text>
           </View>
+          {christmasActive ? <SeasonalStars /> : null}
         </View>
 
         <View style={styles.card}>
@@ -1049,7 +1057,11 @@ export function HomeScreen({
                           ) : null}
                         </View>
                         <Text
-                          style={[styles.qualitySubText, tabularNums]}
+                          style={[
+                            styles.qualitySubText,
+                            tabularNums,
+                            active && styles.qualityChipTextActive,
+                          ]}
                           numberOfLines={1}
                         >
                           {opt.subtitle}

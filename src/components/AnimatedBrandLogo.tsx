@@ -7,12 +7,15 @@ import {
   View,
 } from "react-native";
 import { colors } from "../theme/tokens.ts";
+import { isChristmasSeason } from "../utils/seasonal.ts";
+import { SeasonalSantaHat } from "./SeasonalAccent.tsx";
 
 interface AnimatedBrandLogoProps {
   active?: boolean;
   size?: number;
   variant?: "splash" | "inline" | "header";
   loop?: boolean;
+  showSeasonal?: boolean;
 }
 
 /**
@@ -24,6 +27,7 @@ export function AnimatedBrandLogo({
   size = 48,
   variant = "header",
   loop = false,
+  showSeasonal = false,
 }: AnimatedBrandLogoProps) {
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -177,6 +181,8 @@ export function AnimatedBrandLogo({
   }, [active, arrowOpacity, arrowTranslateY, loop, reduceMotion, size, variant]);
 
   const isInline = variant === "inline";
+  const renderSeasonalHat =
+    !isInline && (variant === "splash" || showSeasonal) && isChristmasSeason();
   const borderRadius = Math.max(4, Math.round(size * 0.24));
   const stroke = Math.max(1.5, Math.round(size * 0.065));
   const frameSize = isInline ? Math.round(size * 0.86) : Math.round(size * 0.62);
@@ -259,6 +265,7 @@ export function AnimatedBrandLogo({
           }}
         />
       </Animated.View>
+      {renderSeasonalHat ? <SeasonalSantaHat logoSize={size} /> : null}
     </View>
   );
 }
