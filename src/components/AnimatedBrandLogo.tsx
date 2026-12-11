@@ -7,8 +7,8 @@ import {
   View,
 } from "react-native";
 import { colors } from "../theme/tokens.ts";
-import { isChristmasSeason } from "../utils/seasonal.ts";
-import { SeasonalSantaHat } from "./SeasonalAccent.tsx";
+import { getActiveSeason, type SeasonId } from "../utils/seasonal.ts";
+import { SeasonalLogoOrnament } from "./SeasonalAccent.tsx";
 
 interface AnimatedBrandLogoProps {
   active?: boolean;
@@ -16,6 +16,7 @@ interface AnimatedBrandLogoProps {
   variant?: "splash" | "inline" | "header";
   loop?: boolean;
   showSeasonal?: boolean;
+  season?: SeasonId | null;
 }
 
 /**
@@ -28,6 +29,7 @@ export function AnimatedBrandLogo({
   variant = "header",
   loop = false,
   showSeasonal = false,
+  season,
 }: AnimatedBrandLogoProps) {
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -181,8 +183,12 @@ export function AnimatedBrandLogo({
   }, [active, arrowOpacity, arrowTranslateY, loop, reduceMotion, size, variant]);
 
   const isInline = variant === "inline";
-  const renderSeasonalHat =
-    !isInline && (variant === "splash" || showSeasonal) && isChristmasSeason();
+  const resolvedSeason =
+    season !== undefined ? season : getActiveSeason();
+  const activeOrnamentSeason =
+    !isInline && (variant === "splash" || showSeasonal)
+      ? resolvedSeason
+      : null;
   const borderRadius = Math.max(4, Math.round(size * 0.24));
   const stroke = Math.max(1.5, Math.round(size * 0.065));
   const frameSize = isInline ? Math.round(size * 0.86) : Math.round(size * 0.62);
@@ -265,7 +271,9 @@ export function AnimatedBrandLogo({
           }}
         />
       </Animated.View>
-      {renderSeasonalHat ? <SeasonalSantaHat logoSize={size} /> : null}
+      {activeOrnamentSeason ? (
+        <SeasonalLogoOrnament season={activeOrnamentSeason} logoSize={size} />
+      ) : null}
     </View>
   );
 }
